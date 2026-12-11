@@ -826,7 +826,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       <button id="syncClose" type="button">&times;</button>
     </div>
     <label style="margin-bottom:10px">
-      <span>Cloud Path (Firebase RTDB URL)</span>
+      <span>Sync code - paste once, it works for every app</span>
       <textarea id="syncCodeInp" rows="2" spellcheck="false"></textarea>
     </label>
     <label style="margin-bottom:10px">
@@ -866,6 +866,22 @@ const $$ = s => Array.from(document.querySelectorAll(s));
 const gi = id => document.getElementById(id);
 
 const STORAGE_PREFIX = 'soapProV2_';
+
+/* ---- one code for every app on this origin ----
+   The soap app is the only place it is pasted. Everything else reads this key. */
+function instinctSharedCodes(){
+  var out={};
+  try{
+    var raw=(localStorage.getItem('instinct_sync_all')||'').trim();
+    if(!raw)return out;
+    if(raw.charAt(0)==='{'){try{var o=JSON.parse(raw);Object.keys(o).forEach(function(k){if(typeof o[k]==='string'&&o[k].trim())out[String(k).trim().toLowerCase()]=o[k].trim();});}catch(e){}}
+    else raw.split(/[\n|,]+/).forEach(function(part){
+      var i=part.indexOf('=');
+      if(i>0)out[part.slice(0,i).trim().toLowerCase()]=part.slice(i+1).trim();
+    });
+  }catch(e){}
+  return out;
+}
 const DEFAULT_CLOUD_URL = 'https://soap-lab-shift-sync-default-rtdb.europe-west1.firebasedatabase.app/lab/soap-pro-v2-9f8e4d2c1b7a6053e4d89a12.json';
 
 function sRead(k, defVal) {
@@ -1951,7 +1967,7 @@ function regenerateBatch(L, s, b, force) {
    5. CONFLICT-FREE PER-FIELD FIREBASE CLOUD SYNC ENGINE (AES-GCM 256)
    ============================================================================ */
 const SYNC = {
-  code: sRead('sync_code', '') || DEFAULT_CLOUD_URL,
+  code: instinctSharedCodes().soap || sRead('sync_code', '') || DEFAULT_CLOUD_URL,
   pin: sRead('sync_pin', '') || '',
   salt: sRead('sync_salt', ''),
   last: 0,
@@ -2206,6 +2222,30 @@ async function rekeyCloud(oldPin, newPin) {
     syncPersistMeta();
     throw e;
   }
+}
+
+/* one pasted code for every app: a blob of name=url pairs (or a single URL for this app).
+   It is stored once under a shared key, so every app on this origin picks it up. */
+function applySyncCode(raw){
+  const txt = String(raw || '').trim();
+  if (!txt) return DEFAULT_CLOUD_URL;
+  let parsed = {};
+  try {
+    if (txt.charAt(0) === '{') {
+      const o = JSON.parse(txt);
+      Object.keys(o).forEach(k => { if (typeof o[k] === 'string' && o[k].trim()) parsed[String(k).trim().toLowerCase()] = o[k].trim(); });
+    } else {
+      txt.split(/[\n|,]+/).forEach(part => {
+        const i = part.indexOf('=');
+        if (i > 0) parsed[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim();
+      });
+    }
+  } catch (e) { parsed = {}; }
+  if (Object.keys(parsed).length) {
+    try { localStorage.setItem('instinct_sync_all', txt); } catch (e) {}
+    return parsed.soap || DEFAULT_CLOUD_URL;
+  }
+  return txt;
 }
 
 /* Unified Two-Way Sync (Pull + Per-Field Merge + Push if needed) */
@@ -2563,7 +2603,7 @@ function handleButtonClicks(ev) {
   }
 
   if (b.id === 'syncBtn') {
-    gi('syncCodeInp').value = SYNC.code || DEFAULT_CLOUD_URL;
+    gi('syncCodeInp').value = localStorage.getItem('instinct_sync_all') || SYNC.code || DEFAULT_CLOUD_URL;
     gi('syncPinInp').value = SYNC.pin || '';
     gi('syncModal').removeAttribute('hidden');
     return;
@@ -2577,7 +2617,7 @@ function handleButtonClicks(ev) {
   if (b.id === 'syncSaveBtn') {
     const newPin = gi('syncPinInp').value.trim();
     const oldPin = SYNC.pin;
-    SYNC.code = gi('syncCodeInp').value.trim() || DEFAULT_CLOUD_URL;
+    SYNC.code = applySyncCode(gi('syncCodeInp').value);
     if (!newPin) { gi('syncModalMsg').textContent = 'Enter a PIN - it encrypts the copy in the cloud.'; return; }
     if (oldPin && newPin !== oldPin) {
       gi('syncModalMsg').textContent = 'Changing the PIN: re-encrypting the cloud copy...';
@@ -2599,7 +2639,7 @@ function handleButtonClicks(ev) {
   if (b.id === 'syncForcePushBtn') {
     const fpPin = gi('syncPinInp').value.trim();
     if (!fpPin) { gi('syncModalMsg').textContent = 'Enter a PIN first.'; return; }
-    SYNC.code = gi('syncCodeInp').value.trim() || DEFAULT_CLOUD_URL;
+    SYNC.code = applySyncCode(gi('syncCodeInp').value);
     SYNC.pin = fpPin;
     syncPersistMeta();
     gi('syncModal').setAttribute('hidden', '');
@@ -2608,7 +2648,7 @@ function handleButtonClicks(ev) {
   }
 
   if (b.id === 'syncCopyUrlBtn') {
-    const u = gi('syncCodeInp').value.trim() || DEFAULT_CLOUD_URL;
+    const u = applySyncCode(gi('syncCodeInp').value);
     copyTextToClipboard(u, b);
     return;
   }
