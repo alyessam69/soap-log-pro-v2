@@ -743,6 +743,11 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   });
 }
 </script>
+<script>
+/* inside the Android app the native layer exposes window.ShrBridge: load the bridge file here so it
+   is ready before the app runs (the native layer's own check then sees it). In a browser this does nothing. */
+(function(){try{if(window.ShrBridge){document.write('<scr'+'ipt src="android-bridge.js"><\/scr'+'ipt>');}}catch(e){}})();
+</script>
 </head>
 <body>
 
