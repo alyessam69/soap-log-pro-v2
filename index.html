@@ -2861,6 +2861,17 @@ function applySoapColumns(L, s) {
     }
   });
 }
+/* The date of the copy goes to Excel as 2026-12-11 and never as 11/12/2026.
+   On a Windows that reads dates month-first, 11/12/2026 is read as 12 November
+   and the factory sheet shows 12/11/2026 (Aly, 2026-12-11).  Excel reads
+   YYYY-MM-DD the same way in every region, and the cell keeps its dd/mm/yyyy
+   format, so the sheet still shows 11/12/2026.  The screen keeps DD/MM/YYYY. */
+function xlIsoDate(v) {
+  const t = String(v == null ? '' : v).trim();
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+  if (!m) return t;
+  return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+}
 function buildTsv(L, s) {
   const tb = gi(`${L.id}_b${s}`);
   if (!tb) return '';
@@ -2869,8 +2880,9 @@ function buildTsv(L, s) {
      breaks the moment it lands on another row - the values never do. */
   /* the copy keeps EVERY column - even the empty one: the rows are pasted
      into the sheet of the factory and the columns must stay in their place */
+  /* column 0 is the date: it leaves as YYYY-MM-DD (see xlIsoDate) */
   return Array.from(tb.rows).map(tr =>
-    Array.from(tr.cells).map(c => c.textContent.trim()).join('\t')
+    Array.from(tr.cells).map((c, j) => (j === 0 ? xlIsoDate(c.textContent) : c.textContent.trim())).join('\t')
   ).join('\n');
 }
 
@@ -3310,13 +3322,38 @@ function xlHeader(ws, n) {
   if (lastW - firstW + 1 !== n) return null;          /* the sheet's weights ≠ this line */
   return { cDate, cTemp, cAvg, firstW, lastW, nW: lastW - firstW + 1 };
 }
-/* the first free row = the last row that has data (never a hole in the middle) */
-function xlNextRow(ws, c1, c2) {
+/* Is this cell really empty?  The factory sheets carry the average formula
+   (=AVERAGE(M4:T4)) down the whole column, so a row that holds only that
+   formula - or its #DIV/0! - is an empty row of the pre-built table, not data.
+   ExcelJS hands a formula back as an object and String(object) is never empty,
+   which is why the block used to slide to the bottom of the empty tables
+   instead of landing under the last real row (Aly, 2026-12-11). */
+function xlBlank(v) {
+  if (v === null || v === undefined) return true;
+  if (v instanceof Date) return false;
+  if (typeof v === 'string') {
+    const t = v.trim();
+    return t === '' || /^#(DIV\/0!|N\/A|VALUE!|REF!|NAME\?|NUM!|NULL!|GETTING_DATA)$/i.test(t);
+  }
+  if (typeof v === 'number' || typeof v === 'boolean') return false;
+  if (Array.isArray(v)) return v.every(xlBlank);
+  if (typeof v === 'object') {
+    if (v.error) return true;                                  /* an error cell */
+    if (v.result !== undefined) return xlBlank(v.result);      /* a formula: look at its result */
+    if (v.richText) return xlBlank(v.richText.map(x => x.text).join(''));
+    if (v.text !== undefined) return xlBlank(v.text);
+    return true;                                               /* a formula with no stored result */
+  }
+  return String(v).trim() === '';
+}
+/* the first free row = the row after the last row that holds REAL data (never
+   a hole in the middle).  The average column is not asked: it is the only
+   column the empty tables are filled in, and the app writes it itself. */
+function xlNextRow(ws, h) {
   let last = 0;
   ws.eachRow({ includeEmpty: false }, (row, rn) => {
-    for (let c = c1; c <= c2; c++) {
-      const v = ws.getCell(rn, c).value;
-      if (v !== null && v !== undefined && String(v).trim() !== '') { if (rn > last) last = rn; return; }
+    for (let c = h.cDate; c <= h.lastW; c++) {
+      if (!xlBlank(ws.getCell(rn, c).value)) { if (rn > last) last = rn; break; }
     }
   });
   return last + 1;
@@ -3357,10 +3394,11 @@ function xlRowKey(ws, rn, c1, c2) {
 function xlRowTemplate(ws, h) {
   const c1 = h.cDate, c2 = h.cAvg;
   const rows = [];
+  /* only rows with real data: a row that holds nothing but the average
+     formula of an empty table must not become the template */
   ws.eachRow({ includeEmpty: false }, (row, rn) => {
-    for (let c = c1; c <= c2; c++) {
-      const v = ws.getCell(rn, c).value;
-      if (v !== null && v !== undefined && String(v).trim() !== '') { rows.push(rn); return; }
+    for (let c = h.cDate; c <= h.lastW; c++) {
+      if (!xlBlank(ws.getCell(rn, c).value)) { rows.push(rn); return; }
     }
   });
   const counts = {}; let best = null, bestN = 0;
@@ -3412,6 +3450,23 @@ function xl2dec(v) {
   if (isNaN(n)) return v;
   return parseFloat(n.toFixed(2));
 }
+/* Write a value into a cell WITHOUT breaking the sheet's own formulas.
+   The factory sheets carry =AVERAGE(...) down the whole average column, and
+   Excel stores those as ONE shared formula: the first cell holds the formula
+   and every cell below it points at it.  Overwriting that first cell with a
+   plain number leaves the cells below without their master and the workbook
+   can no longer be saved ("Shared Formula master must exist above...").
+   So when a cell already holds a formula we keep the formula and only refresh
+   its stored result - the number on the screen is ours, and Excel recomputes
+   exactly the same value from the weights we wrote. */
+function xlSetValue(cell, val) {
+  const cur = cell.value;
+  if (cur && typeof cur === 'object' && (cur.shareType === 'shared' || cur.sharedFormula)) {
+    cell.value = Object.assign({}, cur, { result: val === null || val === undefined ? { error: '#DIV/0!' } : val });
+    return;
+  }
+  cell.value = val;
+}
 function xlWriteRow(ws, r, h, L, t, tmpl, isFirst, isLast) {
   const n = L.n;
   for (let j = 0; j < 11 + n + 1; j++) {
@@ -3423,15 +3478,15 @@ function xlWriteRow(ws, r, h, L, t, tmpl, isFirst, isLast) {
     const v = t[j] === undefined ? '' : t[j];
     if (j === 0) {                                   /* Date */
       const p = v.split('/');
-      cell.value = (p.length === 3) ? xlSerialDate(+p[0], +p[1], +p[2]) : (v === '' ? null : v);
+      xlSetValue(cell, (p.length === 3) ? xlSerialDate(+p[0], +p[1], +p[2]) : (v === '' ? null : v));
     } else if (j === 1) {                            /* Time */
       const p = v.split(':');
-      cell.value = (p.length >= 2) ? xlSerialTime(+p[0], +p[1]) : (v === '' ? null : v);
+      xlSetValue(cell, (p.length >= 2) ? xlSerialTime(+p[0], +p[1]) : (v === '' ? null : v));
     } else if (j === 2) {                            /* Product name */
-      cell.value = v === '' ? null : v;
+      xlSetValue(cell, v === '' ? null : v);
     } else {                                         /* everything else is a number */
       const nv = xlNum(v);
-      cell.value = (nv === '' ? null : (j >= 11 ? xl2dec(nv) : nv));
+      xlSetValue(cell, (nv === '' ? null : (j >= 11 ? xl2dec(nv) : nv)));
     }
   }
   /* the average = the mean of the weights, with the same two decimals */
@@ -3442,7 +3497,7 @@ function xlWriteRow(ws, r, h, L, t, tmpl, isFirst, isLast) {
   if (tmpl && tmpl.height) ws.getRow(r).height = tmpl.height;   /* the height of the factory */
   const ws2 = [];
   for (let k = 0; k < n; k++) { const w = parseW(t[11 + k]); if (!isNaN(w)) ws2.push(w); }
-  avg.value = ws2.length ? xl2dec(ws2.reduce((a, b) => a + b, 0) / ws2.length) : null;
+  xlSetValue(avg, ws2.length ? xl2dec(ws2.reduce((a, b) => a + b, 0) / ws2.length) : null);
 }
 
 function xlSetStatus(s, txt, bad) {
@@ -3474,7 +3529,7 @@ function xlPlan(s) {
     const ws = hit.ws;
     const h = xlHeader(ws, L.n);
     if (!h) { html += '⚠ "' + xlEsc(ws.name) + '" has different columns — ' + xlEsc(L.title) + ' skipped<br>'; return; }
-    const r0 = xlNextRow(ws, h.cDate, h.cAvg);
+    const r0 = xlNextRow(ws, h);
     const rows = xlRowsFor(L, s);
     html += '📥 ' + xlEsc(L.title) + ' → <b>' + xlEsc(ws.name) + '</b> · row ' + r0 + (rows.length ? '–' + (r0 + rows.length - 1) : '') + ' (' + rows.length + ' row(s))' +
       (hit.how === 'structure' ? ' <span style="opacity:.75">(the sheet was renamed — matched by its columns)</span>' : '') +
@@ -3601,7 +3656,7 @@ async function xlWrite(s) {
       if (!h) { done.push('⚠ ' + L.title + ': sheet columns do not match'); continue; }
       const rows = xlRowsFor(L, s);
       if (!rows.length) { done.push('· ' + L.title + ': nothing to write'); continue; }
-      let r = xlNextRow(ws, h.cDate, h.cAvg);
+      let r = xlNextRow(ws, h);
       const start = r;
       const tmpl = xlRowTemplate(ws, h);      /* the clean format of this sheet */
       rows.forEach((t, i) => { xlWriteRow(ws, r, h, L, t, tmpl, i === 0, i === rows.length - 1); r++; });
