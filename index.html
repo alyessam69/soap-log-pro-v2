@@ -750,7 +750,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2">PRO v2.5</span>
+    <span class="badge-v2">PRO v2.6</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -830,8 +830,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       <textarea id="syncCodeInp" rows="2" spellcheck="false"></textarea>
     </label>
     <label style="margin-bottom:10px">
-      <span>Encryption PIN (Default: 2780)</span>
-      <input id="syncPinInp" type="text" inputmode="numeric" placeholder="2780">
+      <span>Encryption PIN</span>
+      <input id="syncPinInp" type="password" inputmode="numeric" placeholder="PIN">
     </label>
     <div class="bar">
       <button id="syncSaveBtn" class="p" type="button">Save &amp; Sync Now</button>
@@ -867,7 +867,6 @@ const gi = id => document.getElementById(id);
 
 const STORAGE_PREFIX = 'soapProV2_';
 const DEFAULT_CLOUD_URL = 'https://soap-lab-shift-sync-default-rtdb.europe-west1.firebasedatabase.app/lab/soap-pro-v2-9f8e4d2c1b7a6053e4d89a12.json';
-const DEFAULT_PIN = '2780';
 
 function sRead(k, defVal) {
   try {
@@ -1953,7 +1952,7 @@ function regenerateBatch(L, s, b, force) {
    ============================================================================ */
 const SYNC = {
   code: sRead('sync_code', '') || DEFAULT_CLOUD_URL,
-  pin: sRead('sync_pin', null) === null ? DEFAULT_PIN : sRead('sync_pin', DEFAULT_PIN),
+  pin: sRead('sync_pin', '') || '',
   salt: sRead('sync_salt', ''),
   last: 0,
   state: 'ok',
@@ -2012,9 +2011,10 @@ function unb64(str) {
 }
 
 async function deriveAesKey(saltB64) {
+  if (!SYNC.pin) throw new Error('PIN not set');
   const km = await crypto.subtle.importKey(
     'raw',
-    new TextEncoder().encode(SYNC.pin || DEFAULT_PIN),
+    new TextEncoder().encode(SYNC.pin),
     'PBKDF2',
     false,
     ['deriveKey']
@@ -2042,7 +2042,12 @@ async function readCloudDoc() {
   if (body.enc === 'aesgcm') {
     SYNC.salt = body.salt || SYNC.salt;
     const key = await deriveAesKey(body.salt);
-    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(body.iv) }, key, unb64(body.ct));
+    let pt;
+    try {
+      pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(body.iv) }, key, unb64(body.ct));
+    } catch (e) {
+      throw new Error('wrong PIN for the cloud copy');
+    }
     return { doc: JSON.parse(new TextDecoder().decode(pt)), etag };
   }
   return { doc: body.sv === 2 ? body : null, etag };
@@ -2177,8 +2182,35 @@ async function writeCloudDoc(plainObj, etag) {
   if (!res.ok) throw new Error('HTTP ' + res.status);
 }
 
+/* Change the encryption PIN: read the cloud with the old PIN, then write the
+   merged document back encrypted with the new one. Nothing is written unless
+   the old PIN really opens the current cloud copy. */
+async function rekeyCloud(oldPin, newPin) {
+  const keepPin = SYNC.pin, keepSalt = SYNC.salt;
+  try {
+    SYNC.pin = oldPin;
+    const round = await readCloudDoc();
+    const merged = mergeCloudAndLocal(round.doc);
+    if (applyAutoDates() || merged.localChanged) {
+      refreshAllViews();
+      saveLocalState();
+    }
+    SYNC.pin = newPin;
+    SYNC.salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+    await writeCloudDoc(merged.mergedPlain, round.etag);
+    syncPersistMeta();
+    return true;
+  } catch (e) {
+    SYNC.pin = keepPin;
+    SYNC.salt = keepSalt;
+    syncPersistMeta();
+    throw e;
+  }
+}
+
 /* Unified Two-Way Sync (Pull + Per-Field Merge + Push if needed) */
 async function syncNow(opts = {}) {
+  if (!SYNC.pin) { setSyncStatus('off', '🔒 Sync is off - set the encryption PIN'); return; }
   if (SYNC.busy) {
     SYNC.pendingPush = true;
     return;
@@ -2532,7 +2564,7 @@ function handleButtonClicks(ev) {
 
   if (b.id === 'syncBtn') {
     gi('syncCodeInp').value = SYNC.code || DEFAULT_CLOUD_URL;
-    gi('syncPinInp').value = SYNC.pin || DEFAULT_PIN;
+    gi('syncPinInp').value = SYNC.pin || '';
     gi('syncModal').removeAttribute('hidden');
     return;
   }
@@ -2543,8 +2575,21 @@ function handleButtonClicks(ev) {
   }
 
   if (b.id === 'syncSaveBtn') {
+    const newPin = gi('syncPinInp').value.trim();
+    const oldPin = SYNC.pin;
     SYNC.code = gi('syncCodeInp').value.trim() || DEFAULT_CLOUD_URL;
-    SYNC.pin = gi('syncPinInp').value.trim() || DEFAULT_PIN;
+    if (!newPin) { gi('syncModalMsg').textContent = 'Enter a PIN - it encrypts the copy in the cloud.'; return; }
+    if (oldPin && newPin !== oldPin) {
+      gi('syncModalMsg').textContent = 'Changing the PIN: re-encrypting the cloud copy...';
+      rekeyCloud(oldPin, newPin).then(() => {
+        gi('syncModal').setAttribute('hidden', '');
+        syncNow({ toast: true, toastMsg: 'PIN changed - the cloud copy is re-encrypted ✓' });
+      }).catch(err => {
+        gi('syncModalMsg').textContent = 'Could not change the PIN: ' + (err && err.message ? err.message : err) + ' - nothing was changed.';
+      });
+      return;
+    }
+    SYNC.pin = newPin;
     syncPersistMeta();
     gi('syncModal').setAttribute('hidden', '');
     syncNow({ toast: true, toastMsg: 'Cloud settings saved & synced ✓' });
@@ -2552,8 +2597,10 @@ function handleButtonClicks(ev) {
   }
 
   if (b.id === 'syncForcePushBtn') {
+    const fpPin = gi('syncPinInp').value.trim();
+    if (!fpPin) { gi('syncModalMsg').textContent = 'Enter a PIN first.'; return; }
     SYNC.code = gi('syncCodeInp').value.trim() || DEFAULT_CLOUD_URL;
-    SYNC.pin = gi('syncPinInp').value.trim() || DEFAULT_PIN;
+    SYNC.pin = fpPin;
     syncPersistMeta();
     gi('syncModal').setAttribute('hidden', '');
     syncNow({ forcePush: true, toast: true, toastMsg: 'Forced push of all local data to Cloud ✓' });
