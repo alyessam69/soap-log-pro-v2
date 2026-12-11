@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
+<script>
+/* a one-time setup link (#sync=...) stores the code for every app on this origin, so nothing is typed */
+(function(){try{var m=(location.hash||'').match(/[#&]sync=([^&]+)/);if(!m)return;
+var v=decodeURIComponent(m[1]);if(v&&v.indexOf('=')>0){localStorage.setItem('instinct_sync_all',v);}
+try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}}catch(e){}})();
+</script>
+
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5">
 <title>Soap Bar Daily Log Pro v2 — Cloud Sync</title>
@@ -887,7 +894,7 @@ function instinctSharedCodes(){
   }catch(e){}
   return out;
 }
-const DEFAULT_CLOUD_URL = 'https://soap-lab-shift-sync-default-rtdb.europe-west1.firebasedatabase.app/lab/soap-pro-v2-9f8e4d2c1b7a6053e4d89a12.json';
+const DEFAULT_CLOUD_URL = String((window.INSTINCT_CLOUD||'')).trim();   /* set by sync-default.js inside the APK; on the web a setup link fills the shared key */
 
 function sRead(k, defVal) {
   try {
@@ -2050,7 +2057,8 @@ async function deriveAesKey(saltB64) {
 }
 
 async function readCloudDoc() {
-  const url = (SYNC.code || DEFAULT_CLOUD_URL).trim();
+  const url = (SYNC.code || DEFAULT_CLOUD_URL || '').trim();
+  if (!url) throw new Error('No sync code on this device');
   /* ask for the document ETag: the write can then say "only if nobody else
      changed it since I read it", so two devices cannot silently overwrite
      each other */
@@ -2168,7 +2176,8 @@ function mergeCloudAndLocal(remoteDoc) {
 }
 
 async function writeCloudDoc(plainObj, etag) {
-  const url = (SYNC.code || DEFAULT_CLOUD_URL).trim();
+  const url = (SYNC.code || DEFAULT_CLOUD_URL || '').trim();
+  if (!url) throw new Error('No sync code on this device');
   if (!SYNC.salt) {
     SYNC.salt = b64(crypto.getRandomValues(new Uint8Array(16)));
     syncPersistMeta();
@@ -2256,6 +2265,7 @@ function applySyncCode(raw){
 /* Unified Two-Way Sync (Pull + Per-Field Merge + Push if needed) */
 async function syncNow(opts = {}) {
   if (!SYNC.pin) { setSyncStatus('off', '🔒 Sync is off - set the encryption PIN'); return; }
+  if (!(SYNC.code || DEFAULT_CLOUD_URL)) { setSyncStatus('off', '🔒 No sync code on this device'); return; }
   if (SYNC.busy) {
     SYNC.pendingPush = true;
     return;
