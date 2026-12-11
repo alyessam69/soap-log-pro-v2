@@ -279,6 +279,26 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   background: color-mix(in srgb, var(--bg) 45%, var(--card));
 }
 .grp .pw { margin: 0; zoom: var(--z, 1); }
+/* two entry buttons (2026-12-11): open the batches alone, or the 8-Hour
+   Data Tables through to the end alone. Nothing is removed from the page -
+   the hidden part keeps its inputs, so the data and every export still read
+   exactly the same values */
+.viewbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.viewbar .vb { padding: 9px 14px; font-size: 13.5px; }
+.viewbar .vb.on { background: var(--acc); color: var(--on); border-color: var(--acc); }
+.viewbar .vb-all { display: none; }
+section.pg[data-view="batches"] > .fold,
+section.pg[data-view="batches"] > .gtables,
+section.pg[data-view="tables"] > .fold,
+section.pg[data-view="tables"] > .gforms { display: none; }
+section.pg[data-view="batches"] .viewbar .vb-all,
+section.pg[data-view="tables"] .viewbar .vb-all { display: inline-block; }
+@media (max-width: 560px) {
+  /* phone: the two entry buttons share one row so they cost a single line */
+  .viewbar { gap: 6px; }
+  .viewbar .vb { flex: 1 1 0; min-width: 0; padding: 10px 6px; font-size: 12.5px; text-align: center; }
+  .viewbar .vb-all { flex: 1 1 100%; }
+}
 /* the batches scroll INSIDE their own box: the page does not grow when a
    batch is added, so the 8-hour tables stay where they are */
 .gforms .batches {
@@ -1166,6 +1186,11 @@ function buildAllDOM() {
         <span>📋 Shift ${SN[s]} (${r})</span>
         <button data-gs="${s}" type="button">🎲 Regenerate Shift ${SN[s]}</button>
       </h2>
+      <div class="viewbar">
+        <button class="vb" type="button" data-view="batches" data-s="${s}">📋 Batches الدفعات</button>
+        <button class="vb" type="button" data-view="tables" data-s="${s}">📊 8-Hour Data Tables</button>
+        <button class="vb vb-all" type="button" data-view="all" data-s="${s}">👁 Show all عرض الكل</button>
+      </div>
       <details class="fold">
         <summary>⚙️ Shift settings &amp; QC (date, variation, Cl / Gly / Temp, limits)</summary>
       <div class="grid">
@@ -1257,6 +1282,21 @@ function buildAllDOM() {
     </section>
   `).join('');
 
+}
+
+/* Two entry buttons: show the batches alone, or the 8-Hour Data Tables
+   through to the end alone. "all" is the normal full page. */
+const VIEWS = ['all', 'batches', 'tables'];
+function setView(s, mode) {
+  if (VIEWS.indexOf(mode) < 0) mode = 'all';
+  const sec = gi('sh' + s);
+  if (!sec) return;
+  sec.dataset.view = mode;
+  $$('button.vb[data-s="' + s + '"]').forEach(b => b.classList.toggle('on', b.dataset.view === mode));
+  sWrite('view' + s, mode);
+}
+function applyViews() {
+  SHIFTS.forEach(([s]) => setView(s, sRead('view' + s, 'all')));
 }
 
 function buildEntryCards() {
@@ -2100,6 +2140,13 @@ function bindAllEvents() {
       $$('nav a.tab').forEach(a => a.classList.toggle('on', a.dataset.pg === pgId));
       sWrite('activePg', pgId);
       refreshAllViews();
+      window.scrollTo(0, 0);
+      return;
+    }
+    const vb = ev.target.closest('button.vb[data-view]');
+    if (vb) {
+      ev.preventDefault();
+      setView(+vb.dataset.s, vb.dataset.view);
       window.scrollTo(0, 0);
       return;
     }
@@ -3457,6 +3504,8 @@ async function xlWrite(s) {
 
   loadLocalState();
   bindAllEvents();
+
+  applyViews();
 
   const lastPg = sRead('activePg', 'sh1');
   if (gi(lastPg)) {
