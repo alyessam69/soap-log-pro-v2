@@ -2312,7 +2312,8 @@ async function syncNow(opts = {}) {
       beep(true);
     }
   } catch (err) {
-    setSyncStatus('err', 'Error: ' + (err && err.message ? err.message : err));
+    /* a wrong or unreachable address simply means no sync - no error noise */
+    setSyncStatus('off', 'Sync paused');
     if (opts.toast) {
       pToast('Sync failed: ' + (err && err.message ? err.message : err), false);
       beep(false);
