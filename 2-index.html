@@ -1,0 +1,3879 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<script>
+/* a one-time setup link (#sync=...) stores the code for every app on this origin, so nothing is typed */
+(function(){try{var m=(location.hash||'').match(/[#&]sync=([^&]+)/);if(!m)return;
+var v=decodeURIComponent(m[1]);if(v&&v.indexOf('=')>0){localStorage.setItem('instinct_sync_all',v);}
+try{history.replaceState(null,'',location.pathname+location.search);}catch(e){}}catch(e){}})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=5">
+<title>Soap Bar Daily Log Pro v2 — Cloud Sync</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Soap Log Pro">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0f766e">
+<style>
+:root {
+  --bg: #f1f5f9;
+  --card: #ffffff;
+  --ink: #0f172a;
+  --mut: #475569;
+  --line: #cbd5e1;
+  --acc: #0f766e;
+  --acc-hover: #0d9488;
+  --on: #ffffff;
+  --warn: #fef3c7;
+  --warn-ink: #92400e;
+  --warn-line: #f59e0b;
+  --danger: #dc2626;
+  --ok: #059669;
+  --head: #e2e8f0;
+  --shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b1316;
+    --card: #132024;
+    --ink: #e2e8f0;
+    --mut: #94a3b8;
+    --line: #263940;
+    --acc: #14b8a6;
+    --acc-hover: #2dd4bf;
+    --on: #042f2e;
+    --warn: #451a03;
+    --warn-ink: #fde68a;
+    --warn-line: #d97706;
+    --danger: #ef4444;
+    --ok: #10b981;
+    --head: #1b2e35;
+    --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  padding-bottom: 72px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.45 "Inter", "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+}
+nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+nav .brand {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 15px;
+}
+nav .badge-v2 {
+  background: var(--acc);
+  color: var(--on);
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+nav a.tab {
+  color: var(--ink);
+  text-decoration: none;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 13.5px;
+  border: 1px solid transparent;
+  transition: all 0.15s ease;
+}
+nav a.tab:hover { background: var(--head); }
+nav a.tab.on {
+  background: var(--acc);
+  color: var(--on);
+}
+nav label.as {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
+  color: var(--ink);
+  font-size: 12.5px;
+  background: var(--bg);
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+nav label.as input, nav label.as select {
+  width: auto;
+  padding: 2px 5px;
+  font-size: 12.5px;
+}
+/* the compact nav + the phone layout */
+nav .tabsrow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+nav .tabsrow::-webkit-scrollbar { display: none; }
+nav .tools { position: relative; }
+nav .tools > summary {
+  list-style: none;
+  cursor: pointer;
+  font-size: 20px;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--acc);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 5px 11px;
+  user-select: none;
+}
+nav .tools > summary::-webkit-details-marker { display: none; }
+nav .tools[open] > summary { background: var(--acc); color: var(--on); }
+nav .tools-body {
+  position: absolute;
+  right: 8px;
+  top: calc(100% + 8px);
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px;
+  width: min(330px, calc(100vw - 24px));
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .18);
+}
+details.fold {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  padding: 0 12px;
+  margin: 8px 0 14px;
+}
+details.fold > summary {
+  cursor: pointer;
+  padding: 11px 0;
+  font-weight: 700;
+  font-size: 13.5px;
+  color: var(--acc);
+  list-style: none;
+}
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: " ▾"; }
+details.fold[open] > summary::after { content: " ▴"; }
+p.swipehint { display: none; }
+
+main {
+  max-width: 1540px;
+  margin: 0 auto;
+  padding: 14px;
+}
+section.pg {
+  display: none;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+  box-shadow: var(--shadow);
+}
+section.pg.on { display: block; }
+h2 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+h3 { margin: 18px 0 8px; font-size: 15px; color: var(--acc); }
+p.n { margin: 6px 0 0; color: var(--mut); font-size: 12.5px; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: var(--mut);
+  gap: 3px;
+  font-weight: 600;
+}
+input, select, textarea {
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 8px;
+  width: 100%;
+}
+input:focus, select:focus, textarea:focus {
+  outline: 2px solid var(--acc);
+  outline-offset: -1px;
+}
+button {
+  font: inherit;
+  cursor: pointer;
+  border-radius: 7px;
+  border: 1px solid var(--acc);
+  background: transparent;
+  color: var(--acc);
+  padding: 6px 12px;
+  font-weight: 600;
+  font-size: 13px;
+  transition: all 0.15s ease;
+}
+button:hover { background: color-mix(in srgb, var(--acc) 12%, transparent); }
+button.p {
+  background: var(--acc);
+  color: var(--on);
+}
+button.p:hover { background: var(--acc-hover); }
+button.danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.xlbox {
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 10px 0 14px;
+  background: color-mix(in srgb, var(--bg) 45%, var(--card));
+}
+.xlbox .bar { margin: 4px 0 8px; }
+.xlbox .msg { display: block; margin: 6px 0; }
+.xlbox .msg:empty { display: none; }
+.xlbox .msg.no { color: var(--danger); border-color: var(--danger); }
+.xlbox .n { font-size: 12px; opacity: .75; }
+.bar {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.grp {
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 8px;
+  margin: 0 0 20px;
+  background: color-mix(in srgb, var(--bg) 45%, var(--card));
+}
+.grp .pw { margin: 0; zoom: var(--z, 1); }
+/* entry buttons (2026-12-11): one button per batch opens that batch alone,
+   and the 8-Hour Data Tables button opens the tables through to the end
+   alone. Nothing is removed from the page - the hidden part keeps its
+   inputs, so the data and every export still read exactly the same values */
+.viewbar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+.viewbar .vbrow { display: flex; gap: 6px; flex: 0 1 auto; }
+.viewbar .vb { padding: 9px 14px; font-size: 13.5px; }
+.viewbar .vb.on { background: var(--acc); color: var(--on); border-color: var(--acc); }
+.viewbar .vb-all { display: none; }
+section.pg[data-view="batches"] > .fold,
+section.pg[data-view="batches"] > .gtables,
+section.pg[data-view="b1"] > .fold,
+section.pg[data-view="b1"] > .gtables,
+section.pg[data-view="b2"] > .fold,
+section.pg[data-view="b2"] > .gtables,
+section.pg[data-view="b3"] > .fold,
+section.pg[data-view="b3"] > .gtables,
+section.pg[data-view="tables"] > .fold,
+section.pg[data-view="tables"] > .gforms { display: none; }
+/* inside the batches box only the chosen batch stays on screen */
+section.pg[data-view="b1"] .gforms .batches > .grp:not(:nth-child(1)),
+section.pg[data-view="b2"] .gforms .batches > .grp:not(:nth-child(2)),
+section.pg[data-view="b3"] .gforms .batches > .grp:not(:nth-child(3)) { display: none; }
+section.pg[data-view="batches"] .viewbar .vb-all,
+section.pg[data-view="b1"] .viewbar .vb-all,
+section.pg[data-view="b2"] .viewbar .vb-all,
+section.pg[data-view="b3"] .viewbar .vb-all,
+section.pg[data-view="tables"] .viewbar .vb-all,
+section.pg[data-view="actual"] .viewbar .vb-all { display: inline-block; }
+/* Actual page (2026-12-11): the nine M/C readings of the day on a page of its
+   own. Nothing is removed from the shift page - this box only reads and
+   writes the same Sheet1 M/C values, so the tables, images, Excel export and
+   the cloud sync keep working on exactly the same data */
+.actualbox { display: none; }
+section.pg[data-view="actual"] > .fold,
+section.pg[data-view="actual"] > .gforms,
+section.pg[data-view="actual"] > .gtables { display: none; }
+section.pg[data-view="actual"] > .actualbox { display: block; }
+.actualbox h3 { margin: 0 0 4px; }
+.actualbox .act-batch {
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  background: color-mix(in srgb, var(--bg) 45%, var(--card));
+}
+.actualbox .act-batch > b { display: block; font-size: 13px; color: var(--acc); margin-bottom: 8px; }
+.actualbox .act-row { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+.actualbox .act-row > span { flex: 1 1 auto; font-size: 13px; }
+.actualbox .act-row > input { flex: 0 0 110px; width: 110px; text-align: center; font-weight: 700; font-family: monospace; }
+.actualbox .msg { display: block; margin: 8px 0 0; }
+.actualbox .msg:empty { display: none; }
+.actualbox .msg.no { color: var(--danger); border-color: var(--danger); }
+@media (max-width: 560px) {
+  /* phone: the three batch buttons share one row, the tables button its own */
+  .viewbar { gap: 6px; }
+  .viewbar .vbrow { flex: 1 1 100%; gap: 6px; }
+  .viewbar .vb { flex: 1 1 0; min-width: 0; padding: 10px 6px; font-size: 12.5px; text-align: center; }
+  .viewbar .vb-tables { flex: 1 1 100%; }
+  .viewbar .vb-actual { flex: 1 1 100%; }
+  .viewbar .vb-all { flex: 1 1 100%; }
+}
+/* the batches scroll INSIDE their own box: the page does not grow when a
+   batch is added, so the 8-hour tables stay where they are */
+.gforms .batches {
+  max-height: 56vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 2px 6px 2px 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg) 30%, var(--card));
+}
+.gforms .batches .grp:last-child { margin-bottom: 4px; }
+.pw { overflow-x: auto; margin: 6px 0; }
+.pt {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: max-content;
+  font-size: 13px;
+  background: var(--card);
+}
+.pt th, .pt td {
+  border: 1px solid var(--ink);
+  padding: 0;
+  text-align: center;
+  height: 36px;
+  min-width: 66px;
+}
+.pt th {
+  background: var(--head);
+  padding: 4px 8px;
+  white-space: nowrap;
+  font-weight: 700;
+}
+.pt .sp td {
+  background: var(--hc);
+  color: #0f172a;
+  font-weight: 700;
+  padding: 2px 6px;
+  white-space: nowrap;
+}
+.pt input {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: center;
+  padding: 6px 4px;
+  width: 100%;
+  min-width: 68px;
+  font-size: 14px;
+  font-weight: 500;
+  -moz-appearance: textfield;
+}
+.pt td input[id$="_p"] { min-width: 195px; font-weight: 600; }
+.pt td input[id$="_bn"] { min-width: 125px; font-family: monospace; font-size: 14px; font-weight: 700; }
+.pt td input[id$="_ffa"], .pt td input[id$="_fa"] {
+  min-width: 60px;
+  width: 60px;
+  padding: 6px 2px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--acc);
+}
+.pt td.wc { min-width: 0; width: 62px; padding: 0; }
+.pt td.wc input { min-width: 0; padding: 6px 0; font-size: 14px; text-align: center; }
+.pt td.mn { font-weight: 700; font-size: 14px; padding: 0 8px; }
+.pt td.mn.bad { background: var(--warn); color: var(--warn-ink); }
+.wrap {
+  overflow: auto;
+  max-height: 68vh;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+table.dt {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+table.dt th, table.dt td {
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  text-align: center;
+  font-size: 13.5px;
+}
+table.dt thead th {
+  height: 28px;
+  position: sticky;
+  top: 0;
+  background: var(--head);
+  z-index: 2;
+  font-weight: 700;
+}
+table.dt thead tr:nth-child(2) th { top: 28px; }
+table.dt tbody tr:nth-child(even) {
+  background: color-mix(in srgb, var(--head) 30%, transparent);
+}
+td[contenteditable] { min-width: 62px; cursor: text; }
+td[contenteditable]:focus {
+  outline: 2px solid var(--acc);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--acc) 10%, var(--card));
+}
+td.bad, input.bad {
+  background: var(--warn) !important;
+  color: var(--warn-ink) !important;
+  border-color: var(--warn-line) !important;
+}
+td.a { font-weight: 700; }
+td.fa-cell {
+  font-weight: 700;
+  color: var(--acc);
+}
+
+/* Entry View Styling */
+#ent .card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  margin: 0 0 12px;
+  background: color-mix(in srgb, var(--bg) 35%, var(--card));
+}
+#ent .lines3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+  margin-bottom: 12px;
+}
+@media (max-width: 820px) {
+  #ent .lines3 { grid-template-columns: 1fr; }
+}
+#ent .lines3 .card { padding: 10px; margin: 0; background: var(--card); }
+#ent .lnhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 2px solid var(--line);
+}
+#ent .lnhead b { font-size: 14.5px; }
+#ent .lnhead .t { font-size: 11.5px; color: var(--mut); width: 100%; }
+#ent .lnhead .n {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--acc);
+  border: 1px solid var(--acc);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+#ent .qc-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+#ent .wlist {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-top: 4px;
+  direction: ltr;
+}
+@media (max-width: 480px) {
+  #ent .wlist { grid-template-columns: 1fr; }
+}
+#ent .wcell {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#ent .wcell > span {
+  flex: 0 0 24px;
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--mut);
+  background: var(--head);
+  border-radius: 6px;
+  padding: 6px 0;
+}
+#ent .wcell input {
+  text-align: center;
+  font-weight: 600;
+  font-size: 14.5px;
+}
+#ent .wcell input.fixed { border-color: var(--acc); }
+#ent .avg { margin-top: 8px; }
+#ent .avg input { font-weight: 700; font-size: 15px; text-align: center; }
+#ent input[readonly] { background: var(--head); color: var(--ink); }
+.chk-row {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.chk-row input { width: auto; }
+.msg {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  display: none;
+  line-height: 1.5;
+  border: 1px solid var(--line);
+}
+.msg.ok {
+  display: block;
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  border-color: var(--ok);
+}
+.msg.no {
+  display: block;
+  background: color-mix(in srgb, var(--danger) 15%, transparent);
+  border-color: var(--danger);
+}
+.msg.wn {
+  display: block;
+  background: var(--warn);
+  color: var(--warn-ink);
+  border-color: var(--warn-line);
+  font-weight: 600;
+}
+
+/* Status Pill & Modals */
+#syncSt {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  white-space: nowrap;
+}
+#syncSt.ok { border-color: var(--ok); color: var(--ok); }
+#syncSt.busy { border-color: var(--warn-line); color: var(--warn-line); }
+#syncSt.err { border-color: var(--danger); color: var(--danger); }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(8, 14, 16, 0.65);
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal-backdrop[hidden] { display: none; }
+.modal-box {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  width: 100%;
+  max-width: 460px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-weight: 700;
+  font-size: 16px;
+}
+.modal-head button {
+  border: 0;
+  background: transparent;
+  color: var(--mut);
+  font-size: 22px;
+  padding: 0 6px;
+}
+/* the phone: bigger targets, the data first, no zoom on the inputs */
+@media (max-width: 560px) {
+  body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  nav { padding: 6px 10px; gap: 8px; }
+  nav .brand { font-size: 13.5px; }
+  nav .bname { display: none; }
+  nav a.tab { padding: 9px 11px; font-size: 14px; white-space: nowrap; flex: 0 0 auto; }
+  nav .brand { margin-right: 4px; }
+  nav .tabsrow { flex: 1 1 0; min-width: 0; }
+  /* only the page that is open becomes a column - the others stay hidden */
+  #sh1.on, #sh2.on, #sh3.on { display: flex; flex-direction: column; }
+
+  /* the Sheet1 form on the phone: a card per line, the weights wrap,
+     so nothing is off the screen while you type */
+  .pt { display: block; min-width: 0; width: 100%; }
+  .pt > thead, .pt > tbody { display: block; }
+  .pt tr { display: block; }
+  .pt tr:first-child, .pt tr.sp { display: none; }
+  .pt tr:last-child {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 6px 4px;
+    margin: 6px 0;
+    background: var(--card);
+  }
+  .pt td {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    height: auto;
+    border: none;
+    padding: 2px 3px;
+  }
+  .pt td::before {
+    content: attr(data-lb);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--mut);
+    min-width: 74px;
+    text-align: left;
+  }
+  .pt td:not(.wc) { display: flex; width: 100%; }
+  .pt td.wc { width: auto; padding: 2px 3px; }
+  .pt td.wc::before { content: attr(data-lb) "."; min-width: 14px; text-align: right; color: var(--ink); }
+  .pt td input { width: 100%; min-width: 0; }
+  .pt td input[id$="_p"] { width: 150px; min-width: 0; }
+  .pt td input[id$="_bn"] { width: 122px; min-width: 0; }
+  .pt td input[id$="_m"], .pt td input[id$="_ffa"], .pt td input[id$="_fa"] { width: 78px; min-width: 0; }
+  .pt td.wc input { width: 64px; text-align: center; }
+  #fab { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  input, select, textarea { font-size: 16px !important; }
+  button { min-height: 42px; }
+  table.dt th, table.dt td { padding: 10px 8px; font-size: 13px; }
+  td[contenteditable] { min-width: 56px; }
+  /* the product name repeats on every row: on the phone it wastes the screen */
+  table.dt thead tr:first-child th:nth-child(3),
+  table.dt tbody td:nth-child(3) { display: none; }
+  table.dt thead tr:first-child th:nth-child(1),
+  table.dt tbody td:nth-child(1) {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    background: var(--card);
+    box-shadow: 2px 0 4px rgba(0, 0, 0, .07);
+  }
+  table.dt thead tr:first-child th:nth-child(1) { z-index: 4; background: var(--head); }
+  table.dt tbody tr:nth-child(even) td:nth-child(1) {
+    background: color-mix(in srgb, var(--head) 30%, var(--card));
+  }
+  table.dt thead tr:first-child th:nth-child(2),
+  table.dt tbody td:nth-child(2) { width: 58px; }
+  p.swipehint {
+    display: block;
+    margin: 10px 0 4px;
+    font-size: 12px;
+    color: var(--mut);
+    text-align: center;
+  }
+  .wrap { max-height: 62vh; }
+}
+#fab {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, 0.06);
+}
+label.btn {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  color: var(--acc);
+  border: 1px solid var(--acc);
+  border-radius: 7px;
+  padding: 6px 12px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+</style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="application-name" content="Soap Log v2">
+<meta name="mobile-web-app-capable" content="yes">
+<script>
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+<script>
+/* inside the Android app the native layer exposes window.ShrBridge: load the bridge file here so it
+   is ready before the app runs (the native layer's own check then sees it). In a browser this does nothing. */
+(function(){try{if(window.ShrBridge){document.write('<scr'+'ipt src="android-bridge.js"><\/scr'+'ipt>');}}catch(e){}})();
+</script>
+</head>
+<body>
+
+<nav>
+  <div class="brand">
+    <span class="bico">🧼</span>
+    <span class="bname">Soap Bar Daily Log</span>
+    <span class="badge-v2">PRO v2.7</span>
+  </div>
+  <div class="tabsrow">
+      <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
+    <a href="#sh2" class="tab" data-pg="sh2">Shift B</a>
+    <a href="#sh3" class="tab" data-pg="sh3">Shift C</a>
+    <a href="#set" class="tab" data-pg="set">⚙️ Settings</a>
+  </div>
+  <details class="tools">
+    <summary aria-label="more tools">⋯</summary>
+    <div class="tools-body">
+      <label class="as">
+        <span>Line 3:</span>
+        <select id="l3sel">
+          <option value="royal">Royal (6 soaps - 110g)</option>
+          <option value="lemon">Lemon (5 soaps - 150g)</option>
+        </select>
+      </label>
+
+      <label class="as">
+        <span>Img:</span>
+        <select class="isz">
+          <option value="25">25%</option>
+          <option value="50">50%</option>
+          <option value="75">75%</option>
+          <option value="100" selected>100%</option>
+        </select>
+      </label>
+
+      <button id="pullBtn" type="button" title="Pull latest data from Cloud">⬇ Pull</button>
+      <button id="pushBtn" class="p" type="button" title="Save and sync changes to Cloud">⬆ Save &amp; Sync</button>
+      <button id="syncBtn" type="button">☁️ Cloud</button>
+      <span id="syncSt" class="ok">Ready</span>
+      <button id="install" type="button" hidden>📲 Install App</button>
+    </div>
+  </details>
+</nav>
+
+<main>
+  <!-- SHIFT PAGES CONTAINER -->
+  <div id="lines"></div>
+
+  <!-- SETTINGS PAGE -->
+  <section id="set" class="pg">
+    <h2>⚙️ Settings, Backup &amp; Cloud Diagnostics</h2>
+    <div id="sg" class="grid"></div>
+    <div class="bar">
+      <label class="as" title="Batch No. always fills the batches of the same shift. Tick to also fill the other shifts">
+        <input type="checkbox" id="syncBnAll">
+        <span>Also sync Batch No. to the other shifts of the day</span>
+      </label>
+      <button id="all" class="p" type="button">🎲 Regenerate All Shifts</button>
+      <button id="ex" type="button">📥 Export JSON Backup</button>
+      <label class="btn">📤 Import JSON Backup<input type="file" id="imp" accept=".json" hidden></label>
+      <button id="diagBtn" type="button">🔍 Cloud Diagnostics</button>
+      <button id="rs" class="danger" type="button">🔄 Reset Local Cache &amp; Pull from Cloud</button>
+    </div>
+    <div id="diagBox" class="msg" style="white-space:pre-wrap;font-family:monospace;display:none"></div>
+  </section>
+</main>
+
+<!-- FLOATING ACTION BAR (NO ARROWS) -->
+<div id="fab">
+  <label class="chk-row"><input type="checkbox" id="auto" checked><span>Auto-save &amp; sync</span></label>
+  <button class="p" type="button" data-sv="1">💾 Save &amp; Sync</button>
+  <span class="stt"></span>
+</div>
+
+<!-- CLOUD SYNC SETTINGS MODAL -->
+<div id="syncModal" class="modal-backdrop" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <span>☁️ Cloud Sync Settings (Firebase v2)</span>
+      <button id="syncClose" type="button">&times;</button>
+    </div>
+    <label style="margin-bottom:10px">
+      <span>Sync code - already set; change it only if the address changes</span>
+      <textarea id="syncCodeInp" rows="2" spellcheck="false"></textarea>
+    </label>
+    <div class="bar">
+      <button id="syncSaveBtn" class="p" type="button">Save &amp; Sync Now</button>
+      <button id="syncForcePushBtn" type="button">Force Push All Local Data</button>
+      <button id="syncCopyUrlBtn" type="button">Copy Cloud URL</button>
+    </div>
+    <div id="syncModalMsg" class="msg"></div>
+  </div>
+</div>
+
+<!-- CUSTOM CONFIRM MODAL (Canvas-Safe, replaces window.confirm) -->
+<div id="confirmModal" class="modal-backdrop" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <span id="confirmTitle">Confirm Action</span>
+      <button id="confirmClose" type="button">&times;</button>
+    </div>
+    <p id="confirmText" style="margin:8px 0 16px;font-size:14px;line-height:1.5"></p>
+    <div class="bar" style="justify-content:flex-end">
+      <button id="confirmCancel" type="button">Cancel</button>
+      <button id="confirmOk" class="p" type="button">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================================
+   1. CORE CONFIGURATION & PRODUCT SPECIFICATIONS
+   ============================================================================ */
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const gi = id => document.getElementById(id);
+
+const STORAGE_PREFIX = 'soapProV2_';
+
+/* ---- one code for every app on this origin ----
+   The soap app is the only place it is pasted. Everything else reads this key. */
+function instinctSharedCodes(){
+  var out={};
+  try{
+    var raw=(localStorage.getItem('instinct_sync_all')||'').trim();
+    if(!raw)return out;
+    if(raw.charAt(0)==='{'){try{var o=JSON.parse(raw);Object.keys(o).forEach(function(k){if(typeof o[k]==='string'&&o[k].trim())out[String(k).trim().toLowerCase()]=o[k].trim();});}catch(e){}}
+    else raw.split(/[\n|,]+/).forEach(function(part){
+      var i=part.indexOf('=');
+      if(i>0)out[part.slice(0,i).trim().toLowerCase()]=part.slice(i+1).trim();
+    });
+  }catch(e){}
+  return out;
+}
+const DEFAULT_CLOUD_URL = String((window.INSTINCT_CLOUD||'')).trim();   /* set by sync-default.js inside the APK; on the web a setup link fills the shared key */
+
+function sRead(k, defVal) {
+  try {
+    const v = localStorage.getItem(STORAGE_PREFIX + k);
+    return v === null ? defVal : v;
+  } catch (e) {
+    return defVal;
+  }
+}
+function sWrite(k, val) {
+  try {
+    localStorage.setItem(STORAGE_PREFIX + k, val);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+let L3k = sRead('L3Variant', 'royal') === 'lemon' ? 'lemon' : 'royal';
+
+const P3 = {
+  lemon: {
+    title: 'Line 3 - Savannah Lemon Blossom&Orange',
+    /* the MOM sheet of the factory (it is a temporary run - when it is over
+       they go back to Royal and the MOM rows stay in this sheet) */
+    sheet: 'Line 3 Savannah MOM',
+    p: 'Savannah Lemon Blossom&Orange',
+    b: '3100260901',
+    n: 5,
+    c: [151.90, 151.20, 151.10, 151.00, 151.10],
+    m: 16.5,
+    t: 45.0,
+    fa: 0.05,
+    gm: 150,
+    amin: 149.5,
+    amax: 150.5,
+    cl: [0.75, 0.05],
+    gl: [7.50, 0.10]
+  },
+  royal: {
+    title: 'Line 3 - Royal (90-10)',
+    sheet: 'Line 3 Royal (90-10)',
+    p: 'Royal Lather',
+    b: '3100241612',
+    n: 6,
+    c: [108.36, 109.51, 109.81, 109.71, 110.51, 111.01],
+    m: 16.9,
+    t: 44.8,
+    fa: 0.05,
+    gm: 110,
+    amin: 109.5,
+    amax: 110.5,
+    cl: [0.55, 0.10],
+    gl: [7.55, 0.10]
+  }
+};
+
+function buildLinesConfig() {
+  return [
+    {
+      id: 'l1',
+      title: 'Line 1 - Savannah',
+      sheet: 'Line 1 Savannah',
+      hc: '#9cc3ee',
+      p: 'Savannah Classic',
+      b: '3100241611',
+      n: 8,
+      c: [109.71, 109.72, 108.34, 108.92, 109.91, 109.81, 110.21, 110.11],
+      m: 16.5,
+      t: 45.0,
+      fa: 0.05,
+      gm: 110,
+      amin: 109.5,
+      amax: 110.5,
+      cl: [0.55, 0.10],
+      gl: [7.55, 0.10]
+    },
+    {
+      id: 'l2',
+      title: 'Line 2 - Savannah (771)',
+      sheet: 'Line 2 Savannah (771)',
+      hc: '#b6dba3',
+      p: 'Savannah Classic',
+      b: '3100241611',
+      n: 10,
+      c: [110.71, 110.68, 110.61, 109.61, 110.01, 110.21, 110.22, 110.31, 111.01, 110.51],
+      m: 16.5,
+      t: 45.0,
+      fa: 0.05,
+      gm: 110,
+      amin: 109.5,
+      amax: 110.5,
+      cl: [0.55, 0.10],
+      gl: [7.55, 0.10]
+    },
+    Object.assign({ id: 'l3', hc: '#f5d08b' }, P3[L3k])
+  ];
+}
+
+let LINES = buildLinesConfig();
+const SHIFTS = [
+  [1, '08:30-15:30', 8],
+  [2, '16:30-23:30', 16],
+  [3, '00:30-07:30', 0]
+];
+const SN = { 1: 'A', 2: 'B', 3: 'C' };
+const TD = { 1: '08:30', 2: '17:30', 3: '01:30' };
+const BL = [[0, 3], [3, 6], [6, 8]];
+const SPEC = ['14-16', '1.5 Max', '0.05 Max', '0.8 Max', '5-7', 'MIN 69', '42-44'];
+
+const hrs = st => [...Array(8)].map((_, i) => String(st + i).padStart(2, '0') + ':30');
+const pid = (L, s, b) => L.id + 's' + s + 'b' + b;
+
+const _iso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+const dmY = s => {
+  const p = String(s || '').trim().split('-');
+  return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(s || '').trim();
+};
+const todayDMY = () => dmY(_iso());
+const yestDMY = () => {
+  const d = new Date(_iso() + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() - 1);
+  return dmY(d.toISOString().slice(0, 10));
+};
+
+/* Auto date (requested 2026-11-28): shift A/B = today, shift C = yesterday.
+   Recomputed at every load and whenever the app comes back to the foreground,
+   so the date never has to be typed by hand. A date typed by hand still wins
+   for the rest of the session (DATE_MANUAL marks it). */
+const DATE_MANUAL = { 1: false, 2: false, 3: false };
+const autoDate = s => (+s === 3 ? yestDMY() : todayDMY());
+function applyAutoDates() {
+  let changed = false;
+  [1, 2, 3].forEach(s => {
+    const dk = 'date' + s;
+    if (DATE_MANUAL[s]) return;
+    const auto = autoDate(s);
+    if (STATE.v[dk] !== auto) {
+      const ts = nextEditTimestamp();
+      STATE.v[dk] = auto;
+      STATE.ft[dk] = ts;
+      if (ts > STATE.maxTs) STATE.maxTs = ts;
+      const el = gi(dk);
+      if (el && document.activeElement !== el && el.value !== auto) el.value = auto;
+      changed = true;
+    }
+  });
+  return changed;
+}
+const dtf = v => {
+  v = String(v || '').trim();
+  return v.indexOf('-') > 0 ? v.split('-').reverse().join('/') : v;
+};
+const toEnDigits = v => String(v == null ? '' : v)
+  .replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 1632)
+  .replace(/[\u06F0-\u06F9]/g, d => d.charCodeAt(0) - 1776)
+  .replace(/[\u066B\u060C]/g, '.');
+const fixW = v => {
+  v = toEnDigits(v).trim();
+  if (/^-?\d+\.\d$/.test(v)) return v + '1';
+  if (/^-?\d+$/.test(v)) return v + '.01';
+  return v;
+};
+/* ONE numeric rule for every table, image, average and export:
+   only a clean number counts - "110abc" is text, not a reading */
+const parseW = v => {
+  const t = String(v === undefined || v === null ? '' : v).trim();
+  return /^-?\d+(\.\d+)?$/.test(t) ? parseFloat(t) : NaN;
+};
+
+/* Deterministic Pseudo-Random Variation:
+   Ensures Phone and PC calculate the exact same hourly variations from the same Sheet1 numbers! */
+function hashStr(str) {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+function seededRnd(base, variance, decimals, seedKey) {
+  const h = hashStr(String(seedKey));
+  const unit = (h % 100000) / 100000;
+  const delta = (unit * 2 - 1) * variance;
+  return +(base + delta).toFixed(decimals);
+}
+
+/* ============================================================================
+   2. UNIFIED SINGLE-SOURCE-OF-TRUTH STATE & PER-FIELD TIMESTAMPS
+   ============================================================================ */
+const STATE = {
+  v: {},      // active key -> string value
+  ft: {},     // active key -> timestamp (0 = untouched default, >0 = real user/cloud edit)
+  maxTs: 0,   // highest seen timestamp (prevents clock skew issues)
+  updatingDOM: false
+};
+
+function nextEditTimestamp() {
+  const now = Date.now();
+  const ts = Math.max(now, (STATE.maxTs || 0) + 1);
+  STATE.maxTs = ts;
+  return ts;
+}
+
+function getBatchSeed(L, s, b) {
+  const k = 'seed_' + pid(L, s, b);
+  return STATE.v[k] || '1';
+}
+
+/* A second press within 5 seconds asks the stronger question: OK replaces the
+   weights you typed too, Cancel keeps them and refreshes the empty ones only */
+const _regenAt = {};
+function regenForce(key) { const n = Date.now(); return (n - (_regenAt[key] || 0)) < 5000; }
+function askRegen(key, title, msg, onDo) {
+  if (regenForce(key)) {
+    askConfirm(title + ' - replace everything?',
+      'This will ALSO replace the weights you typed just now and the ones already saved in the cloud with new random values.\n\nOK = replace them too.  Cancel = keep them and refresh the empty ones only.',
+      () => { _regenAt[key] = Date.now(); onDo(true); });
+  } else {
+    askConfirm(title, msg, () => { _regenAt[key] = Date.now(); onDo(false); });
+  }
+}
+
+/* Modal Confirmation Helper (replaces window.confirm) */
+function askConfirm(title, message, onConfirm) {
+  const m = gi('confirmModal');
+  gi('confirmTitle').textContent = title;
+  gi('confirmText').textContent = message;
+  m.removeAttribute('hidden');
+  const close = () => m.setAttribute('hidden', '');
+  gi('confirmClose').onclick = close;
+  gi('confirmCancel').onclick = close;
+  gi('confirmOk').onclick = () => {
+    close();
+    onConfirm();
+  };
+}
+
+/* Toast & Audio Feedback */
+let AC = null;
+function beep(ok) {
+  if (gi('e_snd') && !gi('e_snd').checked) return;
+  try {
+    if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime;
+    o.connect(g);
+    g.connect(AC.destination);
+    if (ok) {
+      o.type = 'sine';
+      o.frequency.setValueAtTime(760, t);
+      o.frequency.setValueAtTime(1320, t + 0.14);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.36);
+      o.start(t);
+      o.stop(t + 0.38);
+    } else {
+      o.type = 'square';
+      o.frequency.setValueAtTime(300, t);
+      o.frequency.setValueAtTime(190, t + 0.14);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.14, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+      o.start(t);
+      o.stop(t + 0.34);
+    }
+  } catch (e) {}
+}
+
+function pToast(txt, ok = true) {
+  let t = gi('pToast');
+  if (!t) {
+    t = document.createElement('div');
+    t.id = 'pToast';
+    t.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:76px;z-index:9999;padding:11px 18px;border-radius:10px;font:600 13.5px system-ui;color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.3);display:none;max-width:90vw;text-align:center';
+    document.body.appendChild(t);
+  }
+  t.textContent = txt;
+  t.style.whiteSpace = 'pre-line';
+  t.style.background = ok ? '#059669' : '#dc2626';
+  t.style.display = 'block';
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.style.display = 'none'; }, 3200);
+}
+
+function stamp(t) {
+  $$('#st, .stt').forEach(x => { x.textContent = t; });
+  return t;
+}
+
+/* ============================================================================
+   3. BUILD DOM: SETTINGS, SHIFTS (SHEET1 + 8-HR TABLES), AND ENTRY VIEW
+   ============================================================================ */
+function buildAllDOM() {
+  LINES = buildLinesConfig();
+  gi('sg').innerHTML = LINES.map(L =>
+    `<label>${L.title}: Sheet row of Shift A (optional)<input id="${L.id}_r" type="text" inputmode="numeric" lang="en" dir="ltr" value="" placeholder="e.g. 5"></label>`
+  ).join('');
+
+  const SZO = [25, 50, 75, 100].map(v => `<option value="${v}"${v === 100 ? ' selected' : ''}>${v}%</option>`).join('');
+
+  const formHtml = (L, s, b) => {
+    const p = pid(L, s, b), n = L.n;
+    return `<div class="pw"><table class="pt" style="--hc:${L.hc}">
+      <tr>
+        <th>Product Name</th>
+        <th>Batch No.</th>
+        <th>M/C</th>
+        <th>FFA</th>
+        <th>FA (FAL)</th>
+        <th colspan="${n}">NET Weight ${L.gm} GM</th>
+        <th>Avrg</th>
+      </tr>
+      <tr class="sp">
+        <td>Line ${L.id.slice(1)}</td>
+        <td></td>
+        <td>(14-16)</td>
+        <td>1.5 Max</td>
+        <td>0.05 Max</td>
+        ${[...Array(n)].map((_, k) => `<td class="wc">${k + 1}</td>`).join('')}
+        <td class="avs" data-l="${L.id}" data-s="${s}"></td>
+      </tr>
+      <tr>
+        <td data-lb="Line ${L.id.slice(1)} · Product"><input id="${p}_p" value="${L.p}"></td>
+        <td data-lb="Batch No."><input id="${p}_bn" value="${L.b}" inputmode="numeric"></td>
+        <td data-lb="M/C"><input id="${p}_m" value="${L.m.toFixed(2)}" data-n="1" inputmode="decimal"></td>
+        <td data-lb="FFA"><input id="${p}_ffa" value="" placeholder="—" data-n="1" inputmode="decimal"></td>
+        <td data-lb="FA"><input id="${p}_fa" value="${L.fa.toFixed(2)}" placeholder="${L.fa.toFixed(2)}" data-n="1" inputmode="decimal" title="FA source for 8-hour Data table"></td>
+        ${[...Array(n)].map((_, k) => `<td class="wc" data-lb="${k + 1}"><input id="${p}_c${k}" value="${L.c[k].toFixed(2)}" data-n="1" inputmode="decimal"></td>`).join('')}
+        <td class="mn" id="${p}_mean" data-lb="Avgr"></td>
+      </tr>
+    </table></div>`;
+  };
+
+  const headHtml = L => `<thead>
+    <tr>
+      <th rowspan="2">Date</th>
+      <th rowspan="2">Time</th>
+      <th rowspan="2">Product Name</th>
+      <th rowspan="2">Batch No.</th>
+      <th rowspan="2">M/C</th>
+      <th rowspan="2">FFA</th>
+      <th rowspan="2" title="Sourced automatically from Sheet1">FA (Sheet1)</th>
+      <th rowspan="2">Cl</th>
+      <th rowspan="2">Gly</th>
+      <th rowspan="2">TFM</th>
+      <th rowspan="2">Temp</th>
+      <th colspan="${L.n}">NET Weight ${L.gm} GM</th>
+      <th rowspan="2">Avrg weight</th>
+    </tr>
+    <tr>${[...Array(L.n)].map((_, i) => `<th>${i + 1}</th>`).join('')}</tr>
+  </thead>`;
+
+  gi('lines').innerHTML = SHIFTS.map(([s, r]) => `
+    <section class="pg" id="sh${s}">
+      <h2>
+        <span>📋 Shift ${SN[s]} (${r})</span>
+        <button data-gs="${s}" type="button">🎲 Regenerate Shift ${SN[s]}</button>
+      </h2>
+      <div class="viewbar">
+        <div class="vbrow">
+          <button class="vb" type="button" data-view="b1" data-s="${s}">📋 دفعة 1</button>
+          <button class="vb" type="button" data-view="b2" data-s="${s}">📋 دفعة 2</button>
+          <button class="vb" type="button" data-view="b3" data-s="${s}">📋 دفعة 3</button>
+        </div>
+        <button class="vb vb-tables" type="button" data-view="tables" data-s="${s}">📊 8-Hour Data Tables</button>
+        <button class="vb vb-actual" type="button" data-view="actual" data-s="${s}">🧪 Actual</button>
+        <button class="vb vb-all" type="button" data-view="all" data-s="${s}">👁 Show all عرض الكل</button>
+      </div>
+      <details class="fold">
+        <summary>⚙️ Shift settings &amp; QC (date, variation, Cl / Gly / Temp, limits)</summary>
+      <div class="grid">
+        <label>Date (DD/MM/YYYY)<input id="date${s}" type="text" value="${s === 3 ? yestDMY() : todayDMY()}"></label>
+        <label>Variation +/-<input id="var${s}" type="text" inputmode="decimal" lang="en" dir="ltr" value="0.2"></label>
+        <label>Test hours (Cl / Gly / TFM)<input id="tests${s}" type="text" value="${TD[s]}"></label>
+      </div>
+      ${LINES.map(L => `
+        <p class="n"><b>${L.title.split(' - ')[0]}</b> QC &amp; Spec Settings</p>
+        <div class="grid">
+          <label>Cl base<input id="chl${s}${L.id}" type="text" inputmode="decimal" lang="en" dir="ltr" value="${L.cl[0]}"></label>
+          <label>Cl +/-<input id="chlv${s}${L.id}" type="text" inputmode="decimal" lang="en" dir="ltr" value="${L.cl[1]}"></label>
+          <label>Gly base<input id="gly${s}${L.id}" type="text" inputmode="decimal" lang="en" dir="ltr" value="${L.gl[0]}"></label>
+          <label>Gly +/-<input id="glyv${s}${L.id}" type="text" inputmode="decimal" lang="en" dir="ltr" value="${L.gl[1]}"></label>
+          <label>Temp base<input id="tmp${s}${L.id}" type="text" inputmode="decimal" lang="en" dir="ltr" value="${L.t.toFixed(1)}"></label>
+          <label>Temp +/-<input id="tmpv${s}${L.id}" type="text" inputmode="decimal" lang="en" dir="ltr" value="0.5"></label>
+          <label>Avrg min<input id="amin${s}${L.id}" type="text" inputmode="decimal" lang="en" dir="ltr" value="${L.amin}"></label>
+          <label>Avrg max<input id="amax${s}${L.id}" type="text" inputmode="decimal" lang="en" dir="ltr" value="${L.amax}"></label>
+        </div>
+      `).join('')}
+      </details>
+
+      <div class="actualbox">
+        <h3>🧪 Actual — M/C (Moisture) بتاع اليوم</h3>
+        <p class="n">سجّل الـ9 قيم M/C بتوع النهاردة: تلات صابونات × 3 دفعات. القيم بتتكتب في نفس مكان M/C في Sheet1 وبتتحفظ وتتزامن مع السحابة زي أي إدخال عادي. سيب أي خانة فاضية لو مش عايز تغيّرها.</p>
+        ${[1, 2, 3].map(b => `
+          <div class="act-batch">
+            <b>دفعة ${b} — Batch #${b} (Hours ${BL[b - 1][0] + 1} to ${BL[b - 1][1]})</b>
+            ${LINES.map(L => `
+              <div class="act-row">
+                <span>${L.title.split(' - ')[0]} · ${L.gm} g</span>
+                <input class="act-m" data-s="${s}" data-b="${b}" data-l="${L.id}" type="text" inputmode="decimal" lang="en" dir="ltr" autocomplete="off" placeholder="M/C">
+              </div>`).join('')}
+          </div>`).join('')}
+        <div class="bar">
+          <button class="p" type="button" data-act-submit="${s}">✅ Submit — حفظ ومزامنة</button>
+        </div>
+        <div class="msg" id="act-status-${s}"></div>
+      </div>
+
+      <div class="gforms">
+      <h3>Sheet1 Forms (#1: Hours 1-3 | #2: Hours 4-6 | #3: Hours 7-8)</h3>
+      <div class="batches">
+      ${[1, 2, 3].map(b => `
+        <div class="grp">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <b style="font-size:13px;color:var(--acc)">Sheet1 — Batch #${b} (Hours ${BL[b - 1][0] + 1} to ${BL[b - 1][1]})</b>
+            <button data-gb="${s}_${b}" type="button" style="padding:3px 8px;font-size:12px">🎲 Regenerate Batch</button>
+          </div>
+          ${LINES.map(L => formHtml(L, s, b)).join('')}
+          <div class="bar">
+            <label style="flex-direction:row;align-items:center;gap:6px;color:var(--ink);font-size:13px">
+              <span>Image size:</span>
+              <select class="isz" style="width:auto">${SZO}</select>
+            </label>
+            ${LINES.map(L => `
+              <button data-img="${L.id}s${s}b${b}" type="button">📤 Share ${L.title.split(' - ')[0]}</button>
+              <button data-imgp="${L.id}s${s}b${b}" type="button">🖼 Save PNG ${L.title.split(' - ')[0]}</button>
+            `).join('')}
+            <button class="p" data-imgg="s${s}b${b}" type="button">📤 Share All 3</button>
+            <button data-imgs="s${s}b${b}" type="button">🖼 Save All 3 PNG</button>
+            <button data-sv="1" type="button">💾 Save</button>
+          </div>
+        </div>
+      `).join('')}
+      </div>
+      </div>
+
+      <div class="gtables">
+      <h3>8-Hour Data Tables</h3>
+      <div class="bar">
+        <b>All 3 Lines:</b>
+        <button class="p" data-xla="${s}" type="button">📊 Export All 3 Lines to Excel (One Sheet)</button>
+      </div>
+      <div class="xlbox">
+        <div class="bar">
+          <b>📊 Write into my Excel workbook</b>
+          <button class="p" type="button" onclick="xlOpenWrite(${s})">📥 Open my file &amp; write into it</button>
+          <button type="button" onclick="xlOpen(${s})">📂 Open my Excel file</button>
+          <button type="button" id="xl-write-s${s}" onclick="xlWrite(${s})">✍️ Write into the file</button>
+          <label class="as"><span>Lines:</span>
+            <select id="xl-lines-s${s}">
+              <option value="all">All 3 lines</option>
+              <option value="l1">Line 1</option>
+              <option value="l2">Line 2</option>
+              <option value="l3">Line 3</option>
+            </select>
+          </label>
+        </div>
+        <div class="msg" id="xl-status-s${s}"></div>
+        <div class="msg" id="xl-plan-s${s}" style="white-space:pre-wrap"></div>
+        <div class="n" id="xl-note-s${s}"></div>
+      </div>
+      ${LINES.map(L => `
+        <div class="bar">
+          <b>${L.title}</b>
+          <button class="p" data-copy="${L.id}" data-s="${s}" type="button">📋 Copy ${L.title.split(' - ')[0]} Rows</button>
+          <button data-xl="${L.id}" data-s="${s}" type="button">📊 Export to Excel (.xlsx)</button>
+          <button data-sv="1" type="button">💾 Save</button>
+        </div>
+        <p class="swipehint">↔ Swipe the table sideways to see the weights</p>
+        <div class="wrap">
+          <table class="dt">${headHtml(L)}<tbody id="${L.id}_b${s}"></tbody></table>
+        </div>
+      `).join('')}
+      </div>
+    </section>
+  `).join('');
+
+}
+
+/* Entry buttons: one per batch (b1/b2/b3) shows that batch alone, "tables"
+   shows the 8-Hour Data Tables through to the end alone, "batches" keeps all
+   three batches alone (old saved choice), "all" is the normal full page. */
+const VIEWS = ['all', 'batches', 'tables', 'b1', 'b2', 'b3', 'actual'];
+function setView(s, mode) {
+  if (VIEWS.indexOf(mode) < 0) mode = 'all';
+  const sec = gi('sh' + s);
+  if (!sec) return;
+  sec.dataset.view = mode;
+  $$('button.vb[data-s="' + s + '"]').forEach(b => b.classList.toggle('on', b.dataset.view === mode));
+  sWrite('view' + s, mode);
+}
+function applyViews() {
+  SHIFTS.forEach(([s]) => setView(s, sRead('view' + s, 'all')));
+}
+
+/* Actual page (2026-12-11): the nine M/C readings of the day - the three
+   soaps of batch 1, 2 and 3. It is only a shortcut for the Sheet1 M/C boxes:
+   it shows the value already stored there and writes a new one through the
+   same updateField() every typed box uses, so the tables, images, Excel
+   export and the cloud sync see exactly the same data as before. */
+function actualInputs(s) {
+  const sec = gi('sh' + s);
+  return sec ? Array.from(sec.querySelectorAll('.actualbox .act-m')) : [];
+}
+
+function refreshActualViews() {
+  SHIFTS.forEach(([s]) => {
+    actualInputs(s).forEach(inp => {
+      if (document.activeElement === inp) return;
+      const L = LINES.find(x => x.id === inp.dataset.l);
+      if (!L) return;
+      const cur = getVal(pid(L, s, +inp.dataset.b) + '_m');
+      if (inp.value !== cur) inp.value = cur;
+    });
+  });
+}
+
+function submitActual(s) {
+  const status = gi('act-status-' + s);
+  const rows = actualInputs(s);
+  const plan = [], bad = [];
+  rows.forEach(inp => {
+    const raw = toEnDigits(inp.value).trim();
+    if (raw === '') return;
+    const L = LINES.find(x => x.id === inp.dataset.l);
+    if (!L) return;
+    const b = +inp.dataset.b;
+    const label = L.title.split(' - ')[0] + ' · دفعة ' + b;
+    if (!/^-?\d+(\.\d+)?$/.test(raw)) { bad.push(label); return; }
+    plan.push({ id: pid(L, s, b) + '_m', val: raw, label: label });
+  });
+  if (bad.length) {
+    if (status) {
+      status.className = 'msg no';
+      status.textContent = 'مش أرقام صح: ' + bad.join('، ') + ' — اكتب رقم عادي زي 15.20. مفيش حاجة اتحفظت.';
+    }
+    pToast('فيه خانة مش رقم — مفيش حاجة اتحفظت', false);
+    return;
+  }
+  if (!plan.length) {
+    if (status) { status.className = 'msg'; status.textContent = 'مفيش قيم جديدة. اكتب الـM/C الأول.'; }
+    pToast('اكتب القيم الأول', false);
+    return;
+  }
+  plan.forEach(p => updateField(p.id, p.val, { deferRender: true }));
+  refreshAllViews();
+  saveLocalState();
+  syncNow({ toast: true, toastMsg: 'Actual M/C saved & synced with Cloud ✓' });
+  if (status) {
+    status.className = 'msg';
+    status.textContent = 'اتحفظ ✓ ' + plan.length + ' قيم: ' + plan.map(p => p.label + ' = ' + p.val).join(' | ');
+  }
+}
+
+function buildEntryCards() {
+  gi('e_lines').innerHTML = `<div class="lines3">${LINES.map(L => {
+    const n = L.n, parts = L.title.split(' - ');
+    return `<div class="card" data-l="${L.id}">
+      <div class="lnhead">
+        <b>${parts[0]}</b>
+        <span class="n">${n} soaps (${L.gm}g)</span>
+        <span class="t">${parts[1] || ''}</span>
+      </div>
+      <label>Product Name
+        <input class="e-p" data-l="${L.id}" type="text">
+      </label>
+      <label style="margin-top:6px">Batch No.
+        <input class="e-bn" data-l="${L.id}" type="text" inputmode="numeric" style="font-weight:700;font-family:monospace">
+      </label>
+      <div class="qc-grid" style="margin-top:6px">
+        <label>M/C (Moisture)
+          <input class="e-moi" data-l="${L.id}" type="text" inputmode="decimal" placeholder="16.50">
+        </label>
+        <label title="Synced directly with Sheet1 & 8-hour Data table">FA (Sheet1)
+          <input class="e-fa" data-l="${L.id}" type="text" inputmode="decimal" placeholder="0.05" style="font-weight:700;color:var(--acc)">
+        </label>
+        <label>FFA
+          <input class="e-ffa" data-l="${L.id}" type="text" inputmode="decimal" placeholder="—">
+        </label>
+      </div>
+      <label>NET Weight ${L.gm} GM</label>
+      <div class="wlist">
+        ${[...Array(n)].map((_, i) => `
+          <div class="wcell">
+            <span>${i + 1}</span>
+            <input class="e-w" data-l="${L.id}" data-i="${i}" type="text" inputmode="decimal" placeholder="—">
+          </div>
+        `).join('')}
+      </div>
+      <div class="avg">
+        <label>Avrg Weight (${L.amin} - ${L.amax})
+          <input class="e-avg" data-l="${L.id}" readonly>
+        </label>
+      </div>
+      <div class="msg wn e-warn" data-l="${L.id}"></div>
+    </div>`;
+  }).join('')}</div>`;
+}
+
+/* ============================================================================
+   4. REACTIVE DATA ENGINE: UNIFIED SETTER, BATCH PROPAGATION & TABLE RENDERING
+   ============================================================================ */
+function getVal(id) {
+  if (STATE.v[id] !== undefined) return String(STATE.v[id]);
+  const el = gi(id);
+  return el ? String(el.value || '') : '';
+}
+
+function getNum(id, fallback = 0) {
+  const v = parseFloat(getVal(id));
+  return isNaN(v) ? fallback : v;
+}
+
+function isOutOfSpec(L, s, meanVal) {
+  const lo = getNum('amin' + s + L.id, L.amin);
+  const hi = getNum('amax' + s + L.id, L.amax);
+  return !isNaN(lo) && !isNaN(hi) && (meanVal < lo || meanVal > hi);
+}
+
+/* Set a single field in STATE + DOM with timestamp tracking */
+function setSingleKey(id, val, ts) {
+  val = toEnDigits(val);
+  STATE.v[id] = val;
+  if (ts !== undefined) {
+    STATE.ft[id] = ts;
+    if (ts > STATE.maxTs) STATE.maxTs = ts;
+  }
+  const el = gi(id);
+  if (el && document.activeElement !== el && el.value !== val) {
+    el.value = val;
+  }
+}
+
+/* Master Setter: called by Entry, Sheet1, Data Table, Paste, or Regenerate.
+   Handles Batch No. full-day propagation and Sheet1 -> 8-Hour Table sync! */
+function updateField(id, rawVal, opts = {}) {
+  const ts = opts.ts !== undefined ? opts.ts : nextEditTimestamp();
+  let val = toEnDigits(rawVal);
+  GENERATED[id] = 0;          /* the user wrote it: it is a real value now */
+  if (/^date[123]$/.test(id)) DATE_MANUAL[+id.slice(4)] = true;   /* hand-typed date wins until the next load */
+  if (opts.fixWeight && val.trim() !== '' && /^-?\d+(\.\d+)?$/.test(val.trim())) {
+    val = fixW(val.trim());
+  }
+
+  setSingleKey(id, val, ts);
+
+  /* a soap that was cleared on purpose is not running on the line: it stays
+     empty (the Regenerate must not fill it again) */
+  const sm = /^(l\d+s\d+b\d+)_c(\d+)$/.exec(id);
+  if (sm) {
+    const k = +sm[2];
+    const list = skippedSoaps(sm[1]).filter(x => x !== k);
+    if (val.trim() === '') list.push(k);
+    setSingleKey('skip_' + sm[1], list.join(','), ts);
+  }
+
+  // Batch No. typed in any batch of a shift fills the other batches of THAT shift.
+  // Other shifts change only if the "also sync other shifts" option is ticked.
+  const bnMatch = id.match(/^(l\d)s(\d)b(\d)_bn$/);
+  if (bnMatch && !opts.skipBatchPropagation) {
+    const lineId = bnMatch[1];
+    const curShift = +bnMatch[2];
+    const syncAllDay = gi('syncBnAll') ? gi('syncBnAll').checked : false;
+    if (syncAllDay) {
+      SHIFTS.forEach(([s]) => {
+        [1, 2, 3].forEach(b => {
+          setSingleKey(`${lineId}s${s}b${b}_bn`, val, ts);
+        });
+      });
+    } else {
+      [1, 2, 3].forEach(b => {
+        setSingleKey(`${lineId}s${curShift}b${b}_bn`, val, ts);
+      });
+    }
+  }
+
+  // Product Name typed in the FIRST batch of a shift fills batches 2 and 3 of the same shift only.
+  const pnMatch = id.match(/^(l\d)s(\d)b1_p$/);
+  if (pnMatch && !opts.skipBatchPropagation) {
+    [2, 3].forEach(b => {
+      setSingleKey(`${pnMatch[1]}s${pnMatch[2]}b${b}_p`, val, ts);
+    });
+  }
+
+  // Keep backward-compatible QC keys mirrored when Sheet1 M/C, FA, or FFA changes
+  const qcMatch = id.match(/^(l\d)s(\d)b1_(m|fa|ffa)$/);
+  if (qcMatch) {
+    const [, lid, s, qType] = qcMatch;
+    const mapKey = qType === 'm' ? `moi${s}${lid}` : (qType === 'fa' ? `faq${s}${lid}` : `ffa${s}${lid}`);
+    setSingleKey(mapKey, val, ts);
+  }
+
+  if (!opts.deferRender) {
+    refreshAllViews();
+    saveLocalState();
+    scheduleCloudPush();
+  }
+}
+
+/* Recalculate TFM and Row Average on a single 8-hour Data Table row */
+function recalcTableRow(tr, L, s) {
+  const c = Array.from(tr.cells);
+  if (c.length < 12) return;
+  const g = i => parseFloat(c[i].textContent);
+  const tCell = c[9];
+  if (!isNaN(g(7)) && !isNaN(g(8))) {
+    const sum5 = [4, 5, 6, 7, 8].reduce((acc, idx) => acc + (g(idx) || 0), 0);
+    const tfmVal = (100 - sum5 - 2) / 1.086;
+    tCell.dataset.v = tfmVal.toFixed(3);
+    tCell.textContent = tfmVal.toFixed(2);
+  } else {
+    tCell.dataset.v = '';
+    tCell.textContent = '';
+  }
+
+  const wCells = Array.from(tr.querySelectorAll('td.w'));
+  const nums = wCells.map(td => parseW(td.textContent)).filter(x => !isNaN(x));
+  const avgCell = tr.querySelector('td.a');
+  if (!avgCell) return;
+  if (!nums.length) {
+    avgCell.dataset.v = '';
+    avgCell.textContent = '';
+    avgCell.classList.remove('bad');
+  } else {
+    const mean = nums.reduce((a, b) => a + b, 0) / nums.length;
+    avgCell.dataset.v = mean.toFixed(3);
+    avgCell.textContent = mean.toFixed(2);
+    avgCell.classList.toggle('bad', isOutOfSpec(L, s, mean));
+  }
+}
+
+/* Render or update the 8-hour Data Table for Line L, Shift s, Batch b (rows a..z-1)
+   directly from Sheet1 values! */
+function renderBatchRows(L, s, b) {
+  const tb = gi(`${L.id}_b${s}`);
+  if (!tb) return;
+  const H = hrs(SHIFTS[s - 1][2]);
+  const [a, z] = BL[b - 1];
+  const p = pid(L, s, b);
+  const v = getNum('var' + s, 0.2);
+  const testsStr = getVal('tests' + s) || TD[s];
+  const tests = new Set(testsStr.split(/[,\s]+/).filter(Boolean).map(x => x.padStart(5, '0')));
+  const dateStr = dtf(getVal('date' + s) || (s === 3 ? yestDMY() : todayDMY()));
+  const pnVal = getVal(p + '_p') || L.p;
+  const bnVal = getVal(p + '_bn') || getVal(pid(L, s, 1) + '_bn') || getVal(pid(L, 1, 1) + '_bn') || L.b;
+  const rawM = getVal(p + '_m').trim();
+  const baseM = parseW(rawM);
+  const ffaVal = getVal(p + '_ffa').trim();
+  // FA comes strictly from Sheet1 (`p + '_fa'`)
+  const faVal = getVal(p + '_fa').trim();
+  const baseTmp = getNum(`tmp${s}${L.id}`, L.t);
+  const vTmp = getNum(`tmpv${s}${L.id}`, 0.5);
+  const baseCl = getNum(`chl${s}${L.id}`, L.cl[0]);
+  const vCl = getNum(`chlv${s}${L.id}`, L.cl[1]);
+  const baseGly = getNum(`gly${s}${L.id}`, L.gl[0]);
+  const vGly = getNum(`glyv${s}${L.id}`, L.gl[1]);
+  const seed = getBatchSeed(L, s, b);
+
+  while (tb.rows.length < 8) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td class="d"></td><td class="hr"></td><td class="pn"></td><td class="b"></td>` +
+      `<td contenteditable inputmode="decimal" class="qcell" data-q="m"></td>` +
+      `<td contenteditable inputmode="decimal" class="qcell" data-q="ffa"></td>` +
+      `<td contenteditable inputmode="decimal" class="qcell fa-cell" data-q="fa" title="Sourced from Sheet1"></td>` +
+      `<td contenteditable inputmode="decimal" class="cl-cell"></td>` +
+      `<td contenteditable inputmode="decimal" class="gly-cell"></td>` +
+      `<td class="t"></td>` +
+      `<td contenteditable inputmode="decimal" class="tmp-cell"></td>` +
+      [...Array(L.n)].map((_, k) => `<td contenteditable inputmode="decimal" class="w wcell" data-k="${k}"></td>`).join('') +
+      `<td class="a"></td>`;
+    tb.appendChild(tr);
+  }
+
+  for (let r = a; r < z; r++) {
+    const row = tb.rows[r];
+    if (!row) continue;
+    const isFirstHr = (r === a);
+    const hrStr = H[r];
+    const isTestHr = tests.has(hrStr);
+
+    row.cells[0].textContent = dateStr;
+    row.cells[1].textContent = hrStr;
+    row.cells[2].textContent = pnVal;
+    row.cells[3].textContent = bnVal;
+
+    // M/C (Col 4)
+    const cM = row.cells[4];
+    cM.dataset.set = p + '_m';
+    if (document.activeElement !== cM) {
+      if (rawM === '' || isNaN(baseM)) cM.textContent = '';
+      else cM.textContent = isFirstHr ? baseM.toFixed(2) : seededRnd(baseM, v, 2, `${seed}_${p}_m_${r}`).toFixed(2);
+    }
+
+    // FFA (Col 5) - sourced from Sheet1
+    const cFfa = row.cells[5];
+    cFfa.dataset.set = p + '_ffa';
+    if (document.activeElement !== cFfa) {
+      cFfa.textContent = ffaVal;
+    }
+
+    // FA (Col 6) - sourced directly from Sheet1 (`p + '_fa'`)
+    const cFa = row.cells[6];
+    cFa.dataset.set = p + '_fa';
+    if (document.activeElement !== cFa) {
+      cFa.textContent = faVal;
+    }
+
+    // Cl (Col 7) & Gly (Col 8) at test hours.
+    // A reading the operator typed for THIS hour is kept under its own key
+    // (`..._h<row>_cl` etc.): the generated value only fills hours that have
+    // no typed reading, and clearing the cell brings the generated one back.
+    const cCl = row.cells[7];
+    const cGly = row.cells[8];
+    cCl.dataset.h = `${p}_h${r}_cl`;
+    cGly.dataset.h = `${p}_h${r}_gly`;
+    const ovCl = getVal(`${p}_h${r}_cl`).trim();
+    const ovGly = getVal(`${p}_h${r}_gly`).trim();
+    if (document.activeElement !== cCl) {
+      cCl.textContent = ovCl !== '' ? ovCl : (isTestHr ? seededRnd(baseCl, vCl, 2, `${seed}_${p}_cl_${r}`).toFixed(2) : '');
+    }
+    if (document.activeElement !== cGly) {
+      cGly.textContent = ovGly !== '' ? ovGly : (isTestHr ? seededRnd(baseGly, vGly, 2, `${seed}_${p}_gly_${r}`).toFixed(2) : '');
+    }
+
+    // Temp (Col 10) - same: a typed reading for this hour is kept
+    const cTmp = row.cells[10];
+    cTmp.dataset.h = `${p}_h${r}_tmp`;
+    const ovTmp = getVal(`${p}_h${r}_tmp`).trim();
+    if (document.activeElement !== cTmp) {
+      cTmp.textContent = ovTmp !== '' ? ovTmp : seededRnd(baseTmp, vTmp, 1, `${seed}_${p}_tmp_${r}`).toFixed(1);
+    }
+
+    // Weights (Cols 11 .. 11 + L.n - 1)
+    for (let k = 0; k < L.n; k++) {
+      const wCell = row.cells[11 + k];
+      if (!wCell) continue;
+      wCell.dataset.w = `${p}_c${k}`;
+      if (document.activeElement !== wCell) {
+        const wRaw = getVal(`${p}_c${k}`).trim();
+        const bw = parseW(wRaw);
+        if (wRaw === '' || isNaN(bw)) {
+          wCell.textContent = '';
+        } else if (isFirstHr) {
+          wCell.textContent = fixW(bw.toFixed(2));
+        } else {
+          wCell.textContent = fixW(seededRnd(bw, v, 2, `${seed}_${p}_c${k}_${r}`).toFixed(2));
+        }
+      }
+    }
+
+    recalcTableRow(row, L, s);
+  }
+
+  /* the soaps that are not registered do not show in the table */
+  applySoapColumns(L, s);
+
+  // Update Sheet1 Batch Mean & Spec Range
+  const validWs = [...Array(L.n)]
+    .map((_, k) => parseW(getVal(`${p}_c${k}`)))
+    .filter(x => !isNaN(x));
+  const meanEl = gi(`${p}_mean`);
+  if (meanEl) {
+    if (validWs.length) {
+      const mVal = validWs.reduce((acc, c) => acc + c, 0) / validWs.length;
+      meanEl.textContent = mVal.toFixed(2);
+      meanEl.classList.toggle('bad', isOutOfSpec(L, s, mVal));
+    } else {
+      meanEl.textContent = '';
+      meanEl.classList.remove('bad');
+    }
+  }
+}
+
+/* Synchronize Entry View inputs & averages with STATE */
+function refreshEntryView() {
+  if (!gi('e_lines')) return;          /* the entry page is gone */
+  const s = +(gi('e_sh') ? gi('e_sh').value : 1);
+  const b = +(gi('e_bt') ? gi('e_bt').value : 1);
+  const eDate = gi('e_date');
+  if (eDate && document.activeElement !== eDate) {
+    eDate.value = getVal('date' + s) || (s === 3 ? yestDMY() : todayDMY());
+  }
+
+  const allMissing = [];
+  LINES.forEach(L => {
+    const p = pid(L, s, b);
+    const pInp = $(`#ent .e-p[data-l="${L.id}"]`);
+    if (pInp && document.activeElement !== pInp) pInp.value = getVal(p + '_p') || L.p;
+
+    const bnInp = $(`#ent .e-bn[data-l="${L.id}"]`);
+    if (bnInp && document.activeElement !== bnInp) {
+      bnInp.value = getVal(p + '_bn') || getVal(pid(L, s, 1) + '_bn') || getVal(pid(L, 1, 1) + '_bn') || L.b;
+    }
+
+    const mInp = $(`#ent .e-moi[data-l="${L.id}"]`);
+    if (mInp && document.activeElement !== mInp) mInp.value = getVal(p + '_m');
+
+    const faInp = $(`#ent .e-fa[data-l="${L.id}"]`);
+    if (faInp && document.activeElement !== faInp) faInp.value = getVal(p + '_fa');
+
+    const ffaInp = $(`#ent .e-ffa[data-l="${L.id}"]`);
+    if (ffaInp && document.activeElement !== ffaInp) ffaInp.value = getVal(p + '_ffa');
+
+    const wInputs = $$(`#ent .e-w[data-l="${L.id}"]`);
+    const nums = [];
+    const miss = [];
+    wInputs.forEach((wEl, idx) => {
+      const wid = `${p}_c${idx}`;
+      const val = getVal(wid).trim();
+      if (document.activeElement !== wEl) {
+        wEl.value = val;
+      }
+      const curVal = wEl.value.trim();
+      if (curVal === '') {
+        miss.push(idx + 1);
+        wEl.classList.add('bad');
+      } else {
+        wEl.classList.remove('bad');
+        const n = parseW(curVal);
+        if (!isNaN(n)) nums.push(n);
+      }
+    });
+
+    const avgInp = $(`#ent .e-avg[data-l="${L.id}"]`);
+    if (avgInp) {
+      if (nums.length) {
+        const mean = nums.reduce((a, c) => a + c, 0) / nums.length;
+        avgInp.value = mean.toFixed(2);
+        avgInp.classList.toggle('bad', isOutOfSpec(L, s, mean));
+      } else {
+        avgInp.value = '';
+        avgInp.classList.remove('bad');
+      }
+    }
+
+    const warnEl = $(`#ent .e-warn[data-l="${L.id}"]`);
+    if (warnEl) {
+      if (miss.length) {
+        warnEl.className = 'msg wn e-warn';
+        warnEl.textContent = `⚠️ Missing ${miss.length} weights (No. ${miss.join(', ')})`;
+        allMissing.push(`${L.title.split(' - ')[0]} missing ${miss.length} weights`);
+      } else {
+        warnEl.className = 'msg e-warn';
+        warnEl.textContent = '';
+      }
+    }
+  });
+
+  const allWarn = gi('e_allwarn');
+  if (allWarn) {
+    if (allMissing.length) {
+      allWarn.className = 'msg wn';
+      allWarn.textContent = '⚠️ ' + allMissing.join(' | ');
+    } else {
+      allWarn.className = 'msg';
+      allWarn.textContent = '';
+    }
+  }
+}
+
+/* Refresh all Sheet1 inputs, Spec labels, 8-Hour Tables, and Entry View */
+function refreshAllViews() {
+  if (STATE.updatingDOM) return;
+  STATE.updatingDOM = true;
+  try {
+    $$('input[id]').forEach(inp => {
+      if (inp.type === 'checkbox' || inp.type === 'file') return;
+      if (STATE.v[inp.id] !== undefined && document.activeElement !== inp && inp.value !== STATE.v[inp.id]) {
+        inp.value = STATE.v[inp.id];
+      }
+    });
+
+    $$('td.avs').forEach(cell => {
+      const s = cell.dataset.s, l = cell.dataset.l;
+      const lo = getVal(`amin${s}${l}`), hi = getVal(`amax${s}${l}`);
+      cell.textContent = (lo !== '' && hi !== '') ? `${lo}-${hi}` : '';
+    });
+
+    LINES.forEach(L => {
+      SHIFTS.forEach(([s]) => {
+        [1, 2, 3].forEach(b => renderBatchRows(L, s, b));
+      });
+    });
+
+    refreshActualViews();
+    refreshEntryView();
+  } finally {
+    STATE.updatingDOM = false;
+  }
+}
+
+/* Initialize Default Values in STATE (with timestamp = 0 so real edits always win!) */
+function initDefaultState() {
+  $$('input[id]').forEach(inp => {
+    if (inp.type === 'checkbox' || inp.type === 'file') return;
+    if (STATE.v[inp.id] === undefined) {
+      STATE.v[inp.id] = inp.value;
+      STATE.ft[inp.id] = 0;
+    }
+  });
+}
+
+/* LocalStorage Persistence (separated for Line 1/2 shared vs Line 3 variant) */
+const isL3Key = id => /^l3|l3$|^seed_l3|^skip_l3/.test(id);   /* the skipped soaps follow the variant too */
+
+function saveLocalState() {
+  const sharedV = {}, sharedFt = {}, l3V = {}, l3Ft = {};
+  Object.keys(STATE.v).forEach(k => {
+    if (isL3Key(k)) {
+      l3V[k] = STATE.v[k];
+      l3Ft[k] = STATE.ft[k] || 0;
+    } else {
+      sharedV[k] = STATE.v[k];
+      sharedFt[k] = STATE.ft[k] || 0;
+    }
+  });
+  const ok1 = sWrite('shared_state', JSON.stringify({ v: sharedV, ft: sharedFt, maxTs: STATE.maxTs }));
+  const ok2 = sWrite('l3_state_' + L3k, JSON.stringify({ v: l3V, ft: l3Ft, maxTs: STATE.maxTs }));
+  stamp(ok1 && ok2 ? 'Saved locally ' + new Date().toLocaleTimeString('en-US', { hour12: false }) : 'Local save unavailable');
+}
+
+function loadLocalState() {
+  initDefaultState();
+  try {
+    const sh = JSON.parse(sRead('shared_state', 'null'));
+    const l3 = JSON.parse(sRead('l3_state_' + L3k, 'null'));
+    [sh, l3].forEach(pack => {
+      if (!pack) return;
+      if (pack.maxTs && pack.maxTs > STATE.maxTs) STATE.maxTs = pack.maxTs;
+      Object.entries(pack.v || {}).forEach(([k, val]) => {
+        const ts = (pack.ft && pack.ft[k]) || 0;
+        if (ts > 0 || STATE.v[k] === undefined) {
+          STATE.v[k] = String(val);
+          STATE.ft[k] = ts;
+          if (ts > STATE.maxTs) STATE.maxTs = ts;
+        }
+      });
+    });
+    applyAutoDates();
+  } catch (e) {}
+  refreshAllViews();
+}
+
+/* Regenerate Random Weights & Moisture for a Batch or Shift */
+/* the values the app made up itself: a later regenerate may replace them */
+const GENERATED = {};
+
+function regenerateBatch(L, s, b, force) {
+  const ts = nextEditTimestamp();
+  const p = pid(L, s, b);
+  const v = getNum('var' + s, 0.2);
+  const newSeed = String(ts);
+  setSingleKey('seed_' + p, newSeed, ts);
+
+  const skipped = skippedSoaps(p);
+  for (let k = 0; k < L.n; k++) {
+    const id = `${p}_c${k}`;
+    /* this soap is not running on the line (the operator cleared it): it
+       stays empty */
+    if (!force && skipped.indexOf(k) >= 0) continue;
+    /* the real measurements stay: only the empty boxes - or the ones the app
+       made up itself - get new random numbers */
+    if (!force && getVal(id).trim() !== '' && !GENERATED[id]) continue;
+    const nw = fixW(seededRnd(L.c[k], v, 2, `${newSeed}_init_${p}_c${k}`).toFixed(2));
+    setSingleKey(id, nw, ts);
+    GENERATED[id] = 1;
+  }
+  const mid = `${p}_m`;
+  if (force || !getVal(mid).trim() || GENERATED[mid]) {
+    const nm = seededRnd(L.m, v, 2, `${newSeed}_init_${p}_m`).toFixed(2);
+    setSingleKey(mid, nm, ts);
+    GENERATED[mid] = 1;
+  }
+  if (!getVal(`${p}_fa`).trim()) {
+    setSingleKey(`${p}_fa`, L.fa.toFixed(2), ts);
+  }
+}
+
+/* ============================================================================
+   5. CONFLICT-FREE PER-FIELD FIREBASE CLOUD SYNC ENGINE (AES-GCM 256)
+   ============================================================================ */
+const SYNC = {
+  code: instinctSharedCodes().soap || sRead('sync_code', '') || DEFAULT_CLOUD_URL,
+  pin: sRead('sync_pin', '') || '',
+  salt: sRead('sync_salt', ''),
+  last: 0,
+  state: 'ok',
+  busy: false,
+  pendingPush: false
+};
+
+function syncVar() { return L3k === 'lemon' ? 'L' : 'R'; }
+function syncOwnBuckets() {
+  const v = syncVar();
+  return ['S1', 'S2', 'S3', 'G', 'S1' + v, 'S2' + v, 'S3' + v, 'G' + v];
+}
+function syncBucketOf(id) {
+  const v = isL3Key(id) ? syncVar() : '';
+  let m = id.match(/s(\d)b\d/);
+  if (m) return 'S' + m[1] + v;
+  m = id.match(/^(?:date|var|tests)(\d)/);
+  if (m) return 'S' + m[1] + v;
+  m = id.match(/^[a-z]+(\d)l\d/);
+  if (m) return 'S' + m[1] + v;
+  return 'G' + v;
+}
+
+function syncPersistMeta() {
+  sWrite('sync_code', SYNC.code);
+  sWrite('sync_pin', SYNC.pin);
+  sWrite('sync_salt', SYNC.salt);
+}
+
+function setSyncStatus(state, msg) {
+  SYNC.state = state;
+  const el = gi('syncSt');
+  if (!el) return;
+  el.className = state;
+  if (state === 'ok') {
+    const t = SYNC.last ? new Date(SYNC.last) : new Date();
+    const hm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+    el.textContent = `🟢 Synced ${hm}`;
+  } else if (state === 'busy') {
+    el.textContent = msg || '🟡 Syncing...';
+  } else {
+    el.textContent = msg || '🔴 Sync Error';
+  }
+  el.title = msg || '';
+}
+
+function b64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+function unb64(str) {
+  const b = atob(str), a = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+  return a;
+}
+
+async function deriveAesKey(saltB64) {
+  /* only used to unlock an old encrypted cloud copy; nothing asks for a PIN */
+  if (!SYNC.pin) throw new Error('no stored key to unlock the old cloud copy');
+  const km = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(SYNC.pin),
+    'PBKDF2',
+    false,
+    ['deriveKey']
+  );
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: unb64(saltB64), iterations: 120000, hash: 'SHA-256' },
+    km,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+}
+
+async function readCloudDoc() {
+  const url = (SYNC.code || DEFAULT_CLOUD_URL || '').trim();
+  if (!url) throw new Error('No sync code on this device');
+  /* ask for the document ETag: the write can then say "only if nobody else
+     changed it since I read it", so two devices cannot silently overwrite
+     each other */
+  const res = await fetch(url, { cache: 'no-store', headers: { 'X-Firebase-ETag': 'true' } });
+  const etag = res.headers && res.headers.get ? res.headers.get('ETag') : null;
+  if (res.status === 404) return { doc: null, etag };
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const body = await res.json();
+  if (!body) return { doc: null, etag };
+  if (body.enc === 'aesgcm') {
+    /* A build from before the PIN removal could still encrypt the cloud copy.
+       Unlock it once with the PIN that device kept, and the caller writes the
+       copy back as plain text, so no PIN is needed anywhere ever again. */
+    if (!SYNC.pin) throw new Error('the cloud copy is still encrypted with an old PIN - open Cloud Sync once on the device that has it');
+    SYNC.salt = body.salt || SYNC.salt;
+    const key = await deriveAesKey(body.salt);
+    let pt;
+    try {
+      pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(body.iv) }, key, unb64(body.ct));
+    } catch (e) {
+      throw new Error('the old PIN does not open the cloud copy');
+    }
+    return { doc: JSON.parse(new TextDecoder().decode(pt)), etag, legacyEncrypted: true };
+  }
+  if (typeof body.plain === 'string') {
+    try { return { doc: JSON.parse(body.plain), etag }; } catch (e) { return { doc: null, etag }; }
+  }
+  return { doc: body.sv === 2 ? body : null, etag };
+}
+
+/* Build Local Buckets with Per-Field Timestamps (`v` and `t`) */
+function buildLocalBuckets() {
+  const own = syncOwnBuckets();
+  const b = {};
+  own.forEach(k => { b[k] = { v: {}, t: {} }; });
+  Object.keys(STATE.v).forEach(id => {
+    const bk = syncBucketOf(id);
+    if (!b[bk]) b[bk] = { v: {}, t: {} };
+    const ts = STATE.ft[id] || 0;
+    if (ts > 0 || STATE.v[id] !== '') {
+      b[bk].v[id] = STATE.v[id];
+      b[bk].t[id] = ts;
+    }
+  });
+  return b;
+}
+
+/* Merge Remote Cloud Document with Local State Field-by-Field! */
+function mergeCloudAndLocal(remoteDoc) {
+  const remTs = (remoteDoc && remoteDoc.ts) ? Object.assign({}, remoteDoc.ts) : {};
+  const remB = (remoteDoc && remoteDoc.b) ? Object.assign({}, remoteDoc.b) : {};
+  const localB = buildLocalBuckets();
+  const own = syncOwnBuckets();
+
+  let localChanged = false;
+  let remoteNeedsUpdate = !remoteDoc;
+
+  Object.values(remTs).forEach(t => { if (t > STATE.maxTs) STATE.maxTs = t; });
+  Object.values(remB).forEach(bkObj => {
+    if (bkObj && bkObj.t) {
+      Object.values(bkObj.t).forEach(t => { if (t > STATE.maxTs) STATE.maxTs = t; });
+    }
+  });
+
+  own.forEach(k => {
+    const rBucket = remB[k] || { v: {}, t: {} };
+    const rV = rBucket.v || {};
+    const rT = rBucket.t || {};
+    const lBucket = localB[k] || { v: {}, t: {} };
+    const lV = lBucket.v || {};
+    const lT = lBucket.t || {};
+
+    const mergedV = {};
+    const mergedT = {};
+    let bucketMaxTs = remTs[k] || 0;
+
+    const allKeys = new Set([...Object.keys(rV), ...Object.keys(lV)]);
+    allKeys.forEach(id => {
+      const hasR = Object.prototype.hasOwnProperty.call(rV, id);
+      const hasL = Object.prototype.hasOwnProperty.call(lV, id);
+      const rFieldTs = hasR ? (rT[id] !== undefined ? Number(rT[id]) : 1) : -1;
+      const lFieldTs = hasL ? Number(lT[id] || 0) : -1;
+
+      if (rFieldTs > lFieldTs) {
+        mergedV[id] = String(rV[id]);
+        mergedT[id] = rFieldTs;
+        if (STATE.v[id] !== String(rV[id]) || (STATE.ft[id] || 0) < rFieldTs) {
+          STATE.v[id] = String(rV[id]);
+          STATE.ft[id] = rFieldTs;
+          localChanged = true;
+        }
+      } else if (lFieldTs > rFieldTs) {
+        mergedV[id] = String(lV[id]);
+        mergedT[id] = lFieldTs;
+        if (!hasR || String(rV[id]) !== String(lV[id]) || rFieldTs < lFieldTs) {
+          remoteNeedsUpdate = true;
+        }
+      } else if (hasR) {
+        mergedV[id] = String(rV[id]);
+        mergedT[id] = rFieldTs;
+        /* equal timestamps: the merged copy takes the remote value, so the
+           local state must take it too - otherwise this device keeps showing
+           its own value while every other device shows the other one */
+        if (STATE.v[id] !== String(rV[id]) || (STATE.ft[id] || 0) !== rFieldTs) {
+          STATE.v[id] = String(rV[id]);
+          STATE.ft[id] = rFieldTs;
+          localChanged = true;
+        }
+      }
+      if (mergedT[id] > bucketMaxTs) bucketMaxTs = mergedT[id];
+    });
+
+    remB[k] = { v: mergedV, t: mergedT };
+    remTs[k] = bucketMaxTs || Date.now();
+  });
+
+  return {
+    mergedPlain: { v: 2, sv: 2, ts: remTs, b: remB },
+    localChanged,
+    remoteNeedsUpdate
+  };
+}
+
+async function writeCloudDoc(plainObj, etag) {
+  const url = (SYNC.code || DEFAULT_CLOUD_URL || '').trim();
+  if (!url) throw new Error('No sync code on this device');
+  /* the cloud copy is plain text, never a nested object: Firebase drops empty
+     arrays and nulls from nested JSON, and the app's own shape must survive
+     exactly as written. Nothing is encrypted on the way up: there is no PIN. */
+  const envelope = { v: 2, sv: 2, plain: JSON.stringify(plainObj) };
+  const headers = { 'Content-Type': 'application/json' };
+  if (etag) headers['if-match'] = etag;
+  const res = await fetch(url, {
+    method: 'PUT',
+    headers,
+    body: JSON.stringify(envelope)
+  });
+  if (res.status === 412) {
+    const e = new Error('HTTP 412');
+    e.precondition = true;       /* someone else wrote first: re-read and retry */
+    throw e;
+  }
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+}
+
+/* one pasted code for every app: a blob of name=url pairs (or a single URL for this app).
+   It is stored once under a shared key, so every app on this origin picks it up. */
+function applySyncCode(raw){
+  const txt = String(raw || '').trim();
+  if (!txt) return DEFAULT_CLOUD_URL;
+  let parsed = {};
+  try {
+    if (txt.charAt(0) === '{') {
+      const o = JSON.parse(txt);
+      Object.keys(o).forEach(k => { if (typeof o[k] === 'string' && o[k].trim()) parsed[String(k).trim().toLowerCase()] = o[k].trim(); });
+    } else {
+      txt.split(/[\n|,]+/).forEach(part => {
+        const i = part.indexOf('=');
+        if (i > 0) parsed[part.slice(0, i).trim().toLowerCase()] = part.slice(i + 1).trim();
+      });
+    }
+  } catch (e) { parsed = {}; }
+  if (Object.keys(parsed).length) {
+    try { localStorage.setItem('instinct_sync_all', txt); } catch (e) {}
+    return parsed.soap || DEFAULT_CLOUD_URL;
+  }
+  return txt;
+}
+
+/* Unified Two-Way Sync (Pull + Per-Field Merge + Push if needed) */
+async function syncNow(opts = {}) {
+  if (!(SYNC.code || DEFAULT_CLOUD_URL)) { setSyncStatus('off', '🔒 No sync code on this device'); return; }
+  if (SYNC.busy) {
+    SYNC.pendingPush = true;
+    return;
+  }
+  SYNC.busy = true;
+  setSyncStatus('busy', opts.pushOnly ? '🟡 Pushing...' : '🟡 Syncing...');
+  try {
+    let round = await readCloudDoc();
+    if (round.legacyEncrypted) { SYNC.pin = ''; syncPersistMeta(); }
+    let merged = mergeCloudAndLocal(round.doc);
+
+    /* a stale date coming down from the cloud must not stick either */
+    if (applyAutoDates() || merged.localChanged) {
+      refreshAllViews();
+      saveLocalState();
+    }
+    if ((merged.remoteNeedsUpdate || opts.forcePush || round.legacyEncrypted) && !opts.pullOnly) {
+      try {
+        await writeCloudDoc(merged.mergedPlain, round.etag);
+      } catch (e) {
+        if (!e || !e.precondition) throw e;
+        /* another device wrote between our read and our write:
+           read its version, merge again, and write once more */
+        round = await readCloudDoc();
+        merged = mergeCloudAndLocal(round.doc);
+        if (applyAutoDates() || merged.localChanged) {
+          refreshAllViews();
+          saveLocalState();
+        }
+        await writeCloudDoc(merged.mergedPlain, round.etag);
+      }
+    }
+    SYNC.last = Date.now();
+    syncPersistMeta();
+    setSyncStatus('ok');
+    if (opts.toast) {
+      pToast(opts.toastMsg || 'Synced with Cloud ✓', true);
+      beep(true);
+    }
+  } catch (err) {
+    /* a wrong or unreachable address simply means no sync - no error noise */
+    setSyncStatus('off', 'Sync paused');
+    if (opts.toast) {
+      pToast('Sync failed: ' + (err && err.message ? err.message : err), false);
+      beep(false);
+    }
+  } finally {
+    SYNC.busy = false;
+    if (SYNC.pendingPush) {
+      SYNC.pendingPush = false;
+      scheduleCloudPush(400);
+    }
+  }
+}
+
+let pushTimer = null;
+function scheduleCloudPush(delay = 900) {
+  if (gi('auto') && !gi('auto').checked) return;
+  clearTimeout(pushTimer);
+  setSyncStatus('busy', '🟡 Pending sync...');
+  pushTimer = setTimeout(() => {
+    syncNow();
+  }, delay);
+}
+
+/* ============================================================================
+   6. EVENT LISTENERS: ENTRY, SHEET1, 8-HR TABLE, EXCEL PASTE & NAVIGATION
+   ============================================================================ */
+function bindAllEvents() {
+  document.addEventListener('input', ev => {
+    const t = ev.target;
+    if (!t) return;
+    if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') {
+      const en = toEnDigits(t.value);
+      if (en !== t.value) t.value = en;
+    } else if (t.isContentEditable) {
+      const en = toEnDigits(t.textContent);
+      if (en !== t.textContent) t.textContent = en;
+    }
+  }, true);
+  document.addEventListener('click', ev => {
+    const tab = ev.target.closest('a.tab[data-pg]');
+    if (tab) {
+      ev.preventDefault();
+      const pgId = tab.dataset.pg;
+      $$('section.pg').forEach(s => s.classList.toggle('on', s.id === pgId));
+      $$('nav a.tab').forEach(a => a.classList.toggle('on', a.dataset.pg === pgId));
+      sWrite('activePg', pgId);
+      refreshAllViews();
+      window.scrollTo(0, 0);
+      return;
+    }
+    const vb = ev.target.closest('button.vb[data-view]');
+    if (vb) {
+      ev.preventDefault();
+      setView(+vb.dataset.s, vb.dataset.view);
+      window.scrollTo(0, 0);
+      return;
+    }
+  });
+
+  bindEntryInputs();
+
+  document.addEventListener('input', ev => {
+    const t = ev.target;
+    if (!t || t.closest('#ent') || t.closest('#syncModal')) return;
+    if (t.tagName === 'INPUT' && t.id && t.type !== 'checkbox' && t.type !== 'file') {
+      updateField(t.id, t.value);
+    }
+  });
+
+  document.addEventListener('change', ev => {
+    const t = ev.target;
+    if (!t) return;
+    if (t.classList && t.classList.contains('isz')) {
+      const v = t.value;
+      $$('.isz').forEach(s => { s.value = v; });
+      document.documentElement.style.setProperty('--z', v / 100);
+      sWrite('imgZoom', v);
+      return;
+    }
+    if (t.tagName === 'INPUT' && t.id && /^(l\d)s(\d)b(\d)_c\d+$/.test(t.id)) {
+      updateField(t.id, t.value, { fixWeight: true });
+    }
+  });
+
+  document.addEventListener('focusout', ev => {
+    const t = ev.target;
+    if (!t || !t.matches) return;
+    if (t.matches('td.qcell[contenteditable]')) {
+      const targetId = t.dataset.set;
+      if (targetId) {
+        updateField(targetId, t.textContent.trim());
+      }
+      return;
+    }
+    if (t.matches('td.cl-cell[contenteditable], td.gly-cell[contenteditable], td.tmp-cell[contenteditable]')) {
+      /* an hourly Cl / Gly / Temp reading belongs to this hour only:
+         save it under its own key so it survives tab switches and reloads */
+      const targetId = t.dataset.h;
+      if (targetId) updateField(targetId, t.textContent.trim());
+      return;
+    }
+    if (t.matches('td.w[contenteditable]')) {
+      const targetId = t.dataset.w;
+      const fixed = fixW(t.textContent.trim());
+      if (fixed !== t.textContent.trim()) t.textContent = fixed;
+      if (targetId) {
+        updateField(targetId, fixed, { fixWeight: true });
+      }
+      return;
+    }
+    if (t.matches('td[contenteditable]')) {
+      const tr = t.closest('tr');
+      const tb = tr && tr.closest('tbody');
+      if (tr && tb) {
+        const m = tb.id.match(/^(l\d)_b(\d)$/);
+        if (m) {
+          const L = LINES.find(x => x.id === m[1]);
+          if (L) recalcTableRow(tr, L, +m[2]);
+        }
+      }
+    }
+  });
+
+  document.addEventListener('keydown', ev => {
+    const el = ev.target;
+    if (!el || !el.matches || !el.matches('td[contenteditable], .pt input')) return;
+    const map = {
+      ArrowRight: [0, 1],
+      ArrowLeft: [0, -1],
+      ArrowDown: [1, 0],
+      ArrowUp: [-1, 0],
+      Enter: [ev.shiftKey ? -1 : 1, 0],
+      Tab: [0, ev.shiftKey ? -1 : 1]
+    }[ev.key];
+    if (map) {
+      ev.preventDefault();
+      moveTableFocus(el, map[0], map[1]);
+    }
+  });
+
+  document.addEventListener('paste', handleExcelPaste);
+  document.addEventListener('click', handleButtonClicks);
+
+  /* tap a cell or a box -> everything inside is selected, so typing replaces it */
+  document.addEventListener('focusin', ev => {
+    const t = ev.target;
+    try {
+      if (!t || !t.matches) return;
+      if (t.matches('td[contenteditable]')) {
+        const sel = window.getSelection();
+        if (sel && t.textContent) {
+          const r = document.createRange();
+          r.selectNodeContents(t);
+          sel.removeAllRanges();
+          sel.addRange(r);
+        }
+      } else if (t.matches('input:not([type=checkbox]):not([type=file])')) {
+        if (t.value) t.select();
+      }
+    } catch (e) {}
+  });
+}
+
+function bindEntryInputs() {
+  if (!gi('e_lines')) return;
+  const getSB = () => ({ s: +gi('e_sh').value, b: +gi('e_bt').value });
+
+  $$('#ent .e-p, #ent .e-bn, #ent .e-moi, #ent .e-fa, #ent .e-ffa, #ent .e-w').forEach(inp => {
+    inp.addEventListener('focus', () => {
+      try { if (inp.value) inp.select(); } catch (e) {}
+    });
+
+    inp.addEventListener('input', () => {
+      const { s, b } = getSB();
+      const lid = inp.dataset.l;
+      const L = LINES.find(x => x.id === lid);
+      if (!L) return;
+      const p = pid(L, s, b);
+
+      if (inp.classList.contains('e-p')) updateField(p + '_p', inp.value);
+      else if (inp.classList.contains('e-bn')) updateField(p + '_bn', inp.value);
+      else if (inp.classList.contains('e-moi')) updateField(p + '_m', inp.value);
+      else if (inp.classList.contains('e-fa')) updateField(p + '_fa', inp.value);
+      else if (inp.classList.contains('e-ffa')) updateField(p + '_ffa', inp.value);
+      else if (inp.classList.contains('e-w')) {
+        const idx = +inp.dataset.i;
+        updateField(`${p}_c${idx}`, inp.value);
+      }
+    });
+
+    if (inp.classList.contains('e-w')) {
+      inp.addEventListener('blur', () => {
+        const { s, b } = getSB();
+        const lid = inp.dataset.l;
+        const L = LINES.find(x => x.id === lid);
+        if (!L) return;
+        const p = pid(L, s, b);
+        const idx = +inp.dataset.i;
+        const raw = inp.value.trim();
+        if (raw && /^-?\d+(\.\d+)?$/.test(raw)) {
+          const fx = fixW(raw);
+          if (fx !== raw) {
+            inp.value = fx;
+            inp.classList.add('fixed');
+            updateField(`${p}_c${idx}`, fx, { fixWeight: true });
+          }
+        }
+      });
+
+      inp.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          const allW = $$('#ent .e-w');
+          const curIdx = allW.indexOf(inp);
+          if (curIdx >= 0 && curIdx < allW.length - 1) {
+            allW[curIdx + 1].focus();
+            try { allW[curIdx + 1].select(); } catch (e) {}
+          }
+        }
+      });
+    }
+  });
+}
+
+function moveTableFocus(el, dr, dc) {
+  const tr = el.closest('tr');
+  if (!tr) return;
+  const isPt = !!tr.closest('.pt');
+  const rows = isPt
+    ? Array.from(tr.closest('table').rows).filter(r => r.querySelectorAll('td[contenteditable], input').length)
+    : Array.from(tr.closest('section').querySelectorAll('.wrap tbody tr'));
+  const ri = rows.indexOf(tr);
+  const rowCells = r => Array.from(r.querySelectorAll('td[contenteditable], input'));
+  const cur = rowCells(tr);
+  let nr = ri + dr, nc = cur.indexOf(el) + dc;
+  if (dc) {
+    if (nc < 0) { nr = ri - 1; nc = 999; }
+    else if (nc >= cur.length) { nr = ri + 1; nc = 0; }
+  }
+  const targetRow = rows[nr];
+  if (!targetRow) return;
+  const list = rowCells(targetRow);
+  if (list.length) {
+    const target = list[Math.min(Math.max(nc, 0), list.length - 1)];
+    target.focus();
+    if (target.select) target.select();
+  }
+}
+
+function handleExcelPaste(ev) {
+  const el = ev.target;
+  if (!el || !el.matches || !el.matches('td[contenteditable], .pt input')) return;
+  const raw = (ev.clipboardData || window.clipboardData).getData('text').replace(/\r/g, '').replace(/\n+$/, '');
+  if (!raw) return;
+  ev.preventDefault();
+  const norm = v => v.trim().replace(/^"(.*)"$/, '$1').replace(/[\u0660-\u0669]/g, d => d.charCodeAt(0) - 1632).replace(/[\u066B,]/g, '.');
+  const grid = raw.split('\n').map(r => r.split('\t').map(norm));
+
+  const tr = el.closest('tr');
+  const isPt = !!tr.closest('.pt');
+  const rows = isPt
+    ? Array.from(tr.closest('table').rows).filter(r => r.querySelectorAll('td[contenteditable], input').length)
+    : Array.from(tr.closest('section').querySelectorAll('.wrap tbody tr'));
+  const ri = rows.indexOf(tr);
+  const rowCells = r => Array.from(r.querySelectorAll('td[contenteditable], input'));
+  const ci = rowCells(tr).indexOf(el);
+
+  grid.forEach((line, rOffset) => {
+    const targetRow = rows[ri + rOffset];
+    if (!targetRow) return;
+    const cells = rowCells(targetRow);
+    line.forEach((val, cOffset) => {
+      const target = cells[ci + cOffset];
+      if (!target || val === '') return;
+      if (target.tagName === 'INPUT') {
+        updateField(target.id, val, { fixWeight: /_c\d+$/.test(target.id), deferRender: true });
+      } else if (target.dataset.w) {
+        updateField(target.dataset.w, val, { fixWeight: true, deferRender: true });
+      } else if (target.dataset.set) {
+        updateField(target.dataset.set, val, { deferRender: true });
+      }
+    });
+  });
+  refreshAllViews();
+  saveLocalState();
+  scheduleCloudPush();
+}
+
+/* ============================================================================
+   7. BUTTON ACTIONS, DIAGNOSTICS, PNG SHARE/EXPORT & GENUINE .XLSX EXPORT
+   ============================================================================ */
+function handleButtonClicks(ev) {
+  const b = ev.target.closest('button');
+  if (!b) return;
+
+  if (b.id === 'pullBtn') {
+    syncNow({ pullOnly: true, toast: true, toastMsg: 'Pulled latest data from Cloud ✓' });
+    return;
+  }
+
+  if (b.dataset.actSubmit) {
+    submitActual(+b.dataset.actSubmit);
+    return;
+  }
+
+  if (b.id === 'pushBtn' || b.dataset.sv) {
+    saveLocalState();
+    syncNow({ toast: true, toastMsg: 'Saved & synced with Cloud ✓' });
+    return;
+  }
+
+  if (b.id === 'syncBtn') {
+    /* the code is entered once and never shown again: the field starts empty */
+    gi('syncCodeInp').value = '';
+    gi('syncCodeInp').placeholder = (SYNC.code || DEFAULT_CLOUD_URL) ? 'Code is set on this device - leave empty to keep it' : 'Paste the code once';
+    gi('syncModalMsg').textContent = (SYNC.code || DEFAULT_CLOUD_URL) ? 'Code set on this device.' : 'No code yet - paste it once.';
+    gi('syncModal').removeAttribute('hidden');
+    return;
+  }
+
+  if (b.id === 'syncClose') {
+    gi('syncModal').setAttribute('hidden', '');
+    return;
+  }
+
+  if (b.id === 'syncSaveBtn') {
+    const typedCode = gi('syncCodeInp').value.trim();
+    if (typedCode) SYNC.code = applySyncCode(typedCode);
+    gi('syncCodeInp').value = '';
+    SYNC.pin = '';
+    syncPersistMeta();
+    gi('syncModal').setAttribute('hidden', '');
+    syncNow({ toast: false });
+    return;
+  }
+
+  if (b.id === 'syncForcePushBtn') {
+    SYNC.pin = '';
+    syncPersistMeta();
+    gi('syncModal').setAttribute('hidden', '');
+    syncNow({ forcePush: true, toast: true, toastMsg: 'Forced push of all local data to Cloud ✓' });
+    return;
+  }
+
+  if (b.id === 'syncCopyUrlBtn') {
+    const u = applySyncCode(gi('syncCodeInp').value);
+    copyTextToClipboard(u, b);
+    return;
+  }
+
+  if (b.dataset.gb) {
+    const [s, bt] = b.dataset.gb.split('_').map(Number);
+    askRegen('gb' + s + '_' + bt, `Regenerate Shift ${SN[s]} Batch #${bt}`,
+      'The weights you typed now and the ones already saved in the cloud stay as they are.\nOnly the empty ones get new random values.\n\nContinue?',
+      (force) => {
+        LINES.forEach(L => regenerateBatch(L, s, bt, force));
+        refreshAllViews();
+        saveLocalState();
+        syncNow({ toast: true, toastMsg: `Regenerated Shift ${SN[s]} Batch #${bt} ✓` });
+      });
+    return;
+  }
+
+  if (b.dataset.gs) {
+    const s = +b.dataset.gs;
+    askRegen('gs' + s, `Regenerate Shift ${SN[s]}`,
+      `Generate new random weights and moisture for all batches (1, 2, 3) in Shift ${SN[s]}?\n\nThe weights you typed now and the ones already saved in the cloud stay as they are - only the empty ones get new random values.\n\nContinue?`,
+      (force) => {
+        LINES.forEach(L => [1, 2, 3].forEach(bt => regenerateBatch(L, s, bt, force)));
+        refreshAllViews();
+        saveLocalState();
+        syncNow({ toast: true, toastMsg: `Regenerated Shift ${SN[s]} & synced ✓` });
+      });
+    return;
+  }
+
+  if (b.id === 'all') {
+    askRegen('all', 'Regenerate All Shifts (A, B, C)',
+      'Generate new random weights and moisture for all shifts and lines and sync with Cloud?\n\nThe weights you typed now and the ones already saved in the cloud stay as they are - only the empty ones get new random values.\n\nContinue?',
+      (force) => {
+        LINES.forEach(L => SHIFTS.forEach(([s]) => [1, 2, 3].forEach(bt => regenerateBatch(L, s, bt, force))));
+        refreshAllViews();
+        saveLocalState();
+        syncNow({ toast: true, toastMsg: 'Regenerated all shifts & synced ✓' });
+      });
+    return;
+  }
+
+  if (b.id === 'ex') {
+    /* a backup must be the WHOLE app: the shared lines, BOTH Line 3 variants
+       (not only the one on the screen) and which variant is active */
+    saveLocalState();          /* the packs on disk catch up with the screen first */
+    const pack = k => { try { return JSON.parse(sRead(k, 'null')); } catch (e) { return null; } };
+    const data = {
+      app: 'soap-pro-v2',
+      fmt: 2,
+      exportedAt: new Date().toISOString(),
+      variant: L3k,
+      shared: pack('shared_state'),
+      l3_royal: pack('l3_state_royal'),
+      l3_lemon: pack('l3_state_lemon')
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `soap_pro_v2_backup_${_iso()}.json`;
+    a.click();
+    return;
+  }
+
+  if (b.id === 'diagBtn') {
+    runDiagnostics();
+    return;
+  }
+
+  if (b.id === 'rs') {
+    askConfirm(
+      'Reset Local Cache & Pull from Cloud',
+      'Clear the local browser copy on this device and pull the latest data fresh from Cloud?',
+      async () => {
+        ['shared_state', 'l3_state_royal', 'l3_state_lemon'].forEach(k => {
+          try { localStorage.removeItem(STORAGE_PREFIX + k); } catch (e) {}
+        });
+        STATE.v = {};
+        STATE.ft = {};
+        STATE.maxTs = 0;
+        initDefaultState();
+        await syncNow({ pullOnly: true, toast: true, toastMsg: 'Restored latest data from Cloud ✓' });
+      }
+    );
+    return;
+  }
+
+  // Copy TSV for Excel
+  if (b.dataset.copy) {
+    const L = LINES.find(x => x.id === b.dataset.copy);
+    if (L) copyTextToClipboard(buildTsv(L, +b.dataset.s), b);
+    return;
+  }
+
+  // Export XLSX
+  if (b.dataset.xl) {
+    const L = LINES.find(x => x.id === b.dataset.xl);
+    if (L) exportSingleXlsx(L, +b.dataset.s, b);
+    return;
+  }
+  if (b.dataset.xla) {
+    exportAllThreeXlsx(+b.dataset.xla, b);
+    return;
+  }
+
+  // Share / Save PNG Images of Sheet1
+  let m;
+  if (b.dataset.img && (m = b.dataset.img.match(/^(l\d)s(\d)b(\d)$/))) {
+    shareOrSavePng([{ L: LINES.find(x => x.id === m[1]), s: +m[2], b: +m[3] }], b, false);
+  } else if (b.dataset.imgp && (m = b.dataset.imgp.match(/^(l\d)s(\d)b(\d)$/))) {
+    shareOrSavePng([{ L: LINES.find(x => x.id === m[1]), s: +m[2], b: +m[3] }], b, true);
+  } else if (b.dataset.imgg && (m = b.dataset.imgg.match(/^s(\d)b(\d)$/))) {
+    shareOrSavePng(LINES.map(L => ({ L, s: +m[1], b: +m[2] })), b, false);
+  } else if (b.dataset.imgs && (m = b.dataset.imgs.match(/^s(\d)b(\d)$/))) {
+    shareOrSavePng(LINES.map(L => ({ L, s: +m[1], b: +m[2] })), b, true);
+  }
+}
+
+/* A backup pack is only trusted when it has the shape the app writes:
+   { v: {key: value}, ft: {key: number}, maxTs: number } with plain key names */
+function isValidBackupPack(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return false;
+  if (!p.v || typeof p.v !== 'object' || Array.isArray(p.v)) return false;
+  const keyOk = k => /^[A-Za-z0-9_]+$/.test(k);
+  if (!Object.keys(p.v).every(keyOk)) return false;
+  if (p.ft !== undefined && (typeof p.ft !== 'object' || p.ft === null || Array.isArray(p.ft) || !Object.keys(p.ft).every(keyOk))) return false;
+  if (p.maxTs !== undefined && typeof p.maxTs !== 'number') return false;
+  return true;
+}
+
+gi('imp').addEventListener('change', ev => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  ev.target.value = '';          /* the same file can be picked again */
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const data = JSON.parse(r.result);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('bad shape');
+
+      if (data.fmt === 2) {
+        /* the full backup: shared lines + both Line 3 variants + which is active */
+        if (data.app !== 'soap-pro-v2') throw new Error('bad app');
+        ['shared', 'l3_royal', 'l3_lemon'].forEach(k => {
+          if (data[k] != null && !isValidBackupPack(data[k])) throw new Error('bad pack ' + k);
+        });
+        if (data.variant !== undefined && data.variant !== 'royal' && data.variant !== 'lemon') throw new Error('bad variant');
+        if (data.shared) sWrite('shared_state', JSON.stringify(data.shared));
+        if (data.l3_royal) sWrite('l3_state_royal', JSON.stringify(data.l3_royal));
+        if (data.l3_lemon) sWrite('l3_state_lemon', JSON.stringify(data.l3_lemon));
+        const newVar = data.variant || L3k;
+        /* rebuild from the restored copy, the same way the cloud reset does */
+        STATE.v = {};
+        STATE.ft = {};
+        STATE.maxTs = 0;
+        if (newVar !== L3k) {
+          L3k = newVar;
+          sWrite('L3Variant', L3k);
+          const sel = gi('l3sel');
+          if (sel) sel.value = L3k;
+          buildAllDOM();
+        }
+        initDefaultState();
+        loadLocalState();
+        bindEntryInputs();
+        syncNow({ toast: true, toastMsg: 'Backup imported & synced ✓' });
+      } else if (data.v && typeof data.v === 'object' && !Array.isArray(data.v) &&
+                 Object.keys(data.v).every(k => /^[A-Za-z0-9_]+$/.test(k))) {
+        /* the older backup shape (active state only) still imports */
+        const tsNow = nextEditTimestamp();
+        Object.entries(data.v).forEach(([k, val]) => {
+          STATE.v[k] = String(val);
+          STATE.ft[k] = (data.ft && typeof data.ft === 'object' && isFinite(+data.ft[k])) ? +data.ft[k] : tsNow;
+        });
+        refreshAllViews();
+        saveLocalState();
+        syncNow({ toast: true, toastMsg: 'Backup imported & synced ✓' });
+      } else {
+        throw new Error('bad shape');
+      }
+    } catch (e) {
+      pToast('Invalid backup JSON file', false);
+    }
+  };
+  r.readAsText(f);
+});
+
+async function runDiagnostics() {
+  const box = gi('diagBox');
+  box.style.display = 'block';
+  box.className = 'msg ok';
+  box.textContent = 'Checking Cloud connection and state...';
+  const lines = [];
+  lines.push('=== Soap Bar Daily Log Pro v2.7 Diagnostics ===');
+  lines.push('Cloud URL: ' + (SYNC.code || DEFAULT_CLOUD_URL));
+  lines.push('Sync Status: ' + SYNC.state + ' | Highest Timestamp: ' + STATE.maxTs);
+  lines.push('');
+  SHIFTS.forEach(([s]) => {
+    lines.push(`--- Shift ${SN[s]} (${getVal('date' + s)}) ---`);
+    LINES.forEach(L => {
+      const p1 = pid(L, s, 1);
+      lines.push(`  ${L.title.split(' - ')[0]}: BatchNo=${getVal(p1 + '_bn')} | M/C=${getVal(p1 + '_m')} | FA(Sheet1)=${getVal(p1 + '_fa')} | W1=${getVal(p1 + '_c0')}`);
+    });
+  });
+  try {
+    const remRound = await readCloudDoc();
+    const rem = remRound && remRound.doc;
+    lines.push('');
+    if (!rem) {
+      lines.push('Cloud Status: Ready (will initialize node on first save)');
+    } else {
+      lines.push('Cloud Status: Connected & Encrypted (AES-GCM 256) ✓');
+      lines.push('Cloud Buckets: ' + Object.keys(rem.b || {}).join(', '));
+    }
+  } catch (e) {
+    lines.push('Cloud Read Error: ' + e.message);
+  }
+  box.textContent = lines.join('\n');
+}
+
+async function copyTextToClipboard(text, btn) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  if (btn) {
+    const orig = btn.textContent;
+    btn.textContent = '✓ Copied';
+    setTimeout(() => { btn.textContent = orig; }, 1400);
+  }
+}
+
+/* the soaps that are NOT running on the line: the operator cleared them.
+   They stay empty - the Regenerate must not bring them back.
+   One key per line+shift+batch (the list of the numbers of the soaps). */
+function skippedSoaps(p) {
+  return (getVal('skip_' + p) || '').split(',').filter(x => x !== '').map(Number);
+}
+/* the soaps that are really on this line: the ones that have a weight.
+   The empty ones do NOT show - not in the tables and not in the image (the
+   way the factory draws the line) - wherever they are: the first one, one in
+   the middle or the last one.
+   Every soap keeps its own number.
+   If nothing is registered yet the fields stay (the operator can type). */
+function soapsOn(L, s, b) {
+  const p = pid(L, s, b);
+  const out = [];
+  for (let j = 0; j < L.n; j++) if (getVal(p + '_c' + j).trim() !== '') out.push(j);
+  return out.length ? out : [...Array(L.n).keys()];
+}
+/* the same for a whole shift (the table of the 8 hours covers the 3 batches):
+   a soap that is used in any batch of the shift keeps its column */
+function soapsOnShift(L, s) {
+  const set = {};
+  for (let b = 1; b <= 3; b++) soapsOn(L, s, b).forEach(j => { set[j] = 1; });
+  const out = Object.keys(set).map(Number).sort((a, b) => a - b);
+  return out.length ? out : [...Array(L.n).keys()];
+}
+/* hide / show the soap columns that are not registered */
+function applySoapColumns(L, s) {
+  const tb = gi(`${L.id}_b${s}`);
+  if (!tb) return;
+  const on = soapsOnShift(L, s);
+  const there = {};
+  on.forEach(j => { there[j] = 1; });
+  const tbl = tb.closest('table');
+  if (tbl) {
+    const hrows = tbl.querySelectorAll('thead tr');
+    /* the first row holds the "NET Weight" head (it spans the soap columns),
+       the second row holds the numbers of the soaps */
+    const top = hrows[0], hr = hrows[hrows.length - 1];
+    if (top) {
+      const nw = top.querySelector('th[colspan]');
+      if (nw) nw.colSpan = on.length;
+    }
+    if (hr) {
+      for (let k = 0; k < L.n; k++) {
+        const th = hr.cells[k];
+        if (!th) continue;
+        if (!there[k]) { th.style.display = 'none'; th.dataset.hidden = '1'; }
+        else { th.style.display = ''; delete th.dataset.hidden; }
+      }
+    }
+  }
+  Array.from(tb.rows).forEach(tr => {
+    for (let k = 0; k < L.n; k++) {
+      const c = tr.cells[11 + k];
+      if (!c) continue;
+      if (!there[k]) { c.style.display = 'none'; c.dataset.hidden = '1'; }
+      else { c.style.display = ''; delete c.dataset.hidden; }
+    }
+  });
+}
+/* The date of the copy goes to Excel as 2026-12-11 and never as 11/12/2026.
+   On a Windows that reads dates month-first, 11/12/2026 is read as 12 November
+   and the factory sheet shows 12/11/2026 (Aly, 2026-12-11).  Excel reads
+   YYYY-MM-DD the same way in every region, and the cell keeps its dd/mm/yyyy
+   format, so the sheet still shows 11/12/2026.  The screen keeps DD/MM/YYYY. */
+function xlIsoDate(v) {
+  const t = String(v == null ? '' : v).trim();
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+  if (!m) return t;
+  return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+}
+function buildTsv(L, s) {
+  const tb = gi(`${L.id}_b${s}`);
+  if (!tb) return '';
+  /* the copy = EXACTLY what is on the screen, cell by cell (no formulas).
+     a pasted formula keeps the sheet row numbers it was written with, so it
+     breaks the moment it lands on another row - the values never do. */
+  /* the copy keeps EVERY column - even the empty one: the rows are pasted
+     into the sheet of the factory and the columns must stay in their place */
+  /* column 0 is the date: it leaves as YYYY-MM-DD (see xlIsoDate) */
+  return Array.from(tb.rows).map(tr =>
+    Array.from(tr.cells).map((c, j) => (j === 0 ? xlIsoDate(c.textContent) : c.textContent.trim())).join('\t')
+  ).join('\n');
+}
+
+/* ============================================================================
+   8. SHEET1 PNG IMAGE GENERATOR & SHARER
+   ============================================================================ */
+/* Export only recorded soap weights. Unlike the editable table helper, this
+   has no all-empty fallback: an empty line must not export soap numbers.
+   Keep original indices and numeric zero; never change stored readings. */
+function soapsForImage(L, s, b) {
+  const p = pid(L, s, b);
+  return Array.from({ length: L.n }, (_, j) => j)
+    .filter(j => getVal(`${p}_c${j}`).trim() !== '');
+}
+function renderSheet1Canvas(items) {
+  const fw = [200, 125, 70, 60, 86], pw = 78, av = 116, rh = 34;
+  const zoomSel = $('.isz');
+  const sc = 2 * ((zoomSel ? +zoomSel.value : 100) || 100) / 100;
+  const wd = it => fw.reduce((a, c) => a + c, 0) + soapsForImage(it.L, it.s, it.b).length * pw + av;
+  const W = Math.max(...items.map(wd));
+  const H = items.length * 3 * rh;
+  const cv = document.createElement('canvas');
+  cv.width = (W + 2) * sc;
+  cv.height = (H + 2) * sc;
+  const g = cv.getContext('2d');
+  g.scale(sc, sc);
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, W + 2, H + 2);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+
+  const drawCell = (x, y, w, t, o = {}) => {
+    if (o.fill) {
+      g.fillStyle = o.fill;
+      g.fillRect(x + 0.5, y + 0.5, w, rh);
+    }
+    g.strokeStyle = '#000';
+    g.lineWidth = 1;
+    g.strokeRect(x + 0.5, y + 0.5, w, rh);
+    g.fillStyle = '#000';
+    g.font = (o.b ? 'bold ' : '') + '15px Calibri, "Segoe UI", Arial';
+    const text = String(t == null ? '' : t);
+    if (o.fit) {
+      const textWidth = g.measureText(text).width;
+      const fontSize = textWidth > w - 16 ? 15 * (w - 16) / textWidth : 15;
+      g.font = (o.b ? 'bold ' : '') + fontSize + 'px Calibri, "Segoe UI", Arial';
+    }
+    g.fillText(text, x + w / 2 + 0.5, y + rh / 2 + 1);
+  };
+
+  items.forEach((it, idx) => {
+    const L = it.L, p = pid(L, it.s, it.b);
+    /* only the soaps that are registered are drawn - each one keeps its own
+       number (if the soap 1 is not registered, it is not drawn at all) */
+    const on = soapsForImage(L, it.s, it.b), n = on.length, y = idx * 3 * rh;
+    let x = 0;
+    ['Product Name', 'Batch No.', 'M/C', 'FFA', 'FAL'].forEach((t, i) => {
+      drawCell(x, y, fw[i], t, { b: 1 });
+      x += fw[i];
+    });
+    if (n) drawCell(x, y, n * pw, `NET Weight  ${L.gm} GM`, { b: 1 });
+    x += n * pw;
+    drawCell(x, y, av, 'Avrg', { b: 1 });
+
+    x = 0;
+    ['Line ' + L.id.slice(1), '', '(14-16)', '', '0.05 Max'].forEach((t, i) => {
+      drawCell(x, y + rh, fw[i], t, { fill: L.hc, b: 1 });
+      x += fw[i];
+    });
+    on.forEach(j => {
+      drawCell(x, y + rh, pw, j + 1, { fill: L.hc, b: 1 });
+      x += pw;
+    });
+    const lo = getVal(`amin${it.s}${L.id}`), hi = getVal(`amax${it.s}${L.id}`);
+    drawCell(x, y + rh, av, (lo && hi) ? `${lo}-${hi}` : '', { fill: L.hc, b: 1 });
+
+    x = 0;
+    const rawWs = on.map(j => getVal(`${p}_c${j}`).trim());
+    const ws = rawWs.map(w => {
+      const nw = parseW(w);
+      return (w !== '' && !isNaN(nw)) ? nw.toFixed(2) : '';
+    });
+    const validWs = ws.filter(Boolean).map(Number);
+    const mVal = getVal(p + '_m').trim();
+    const mNum = parseW(mVal);
+    const rowVals = [
+      getVal(p + '_p'),
+      getVal(p + '_bn'),
+      (mVal !== '' && !isNaN(mNum)) ? mNum.toFixed(2) : '',
+      getVal(p + '_ffa').trim(),
+      getVal(p + '_fa').trim()
+    ];
+    rowVals.forEach((t, i) => {
+      drawCell(x, y + 2 * rh, fw[i], t, { fit: i === 0 });
+      x += fw[i];
+    });
+    ws.forEach(t => {
+      drawCell(x, y + 2 * rh, pw, t);
+      x += pw;
+    });
+    const avgStr = validWs.length ? (validWs.reduce((a, c) => a + c, 0) / validWs.length).toFixed(2) : '';
+    drawCell(x, y + 2 * rh, av, avgStr, { b: 1 });
+  });
+  return cv;
+}
+
+async function shareOrSavePng(items, btn, downloadOnly) {
+  const cv = renderSheet1Canvas(items);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+  if (!blob) return;
+  const lt = items[0].L.title.split(' - ');
+  const ln = (lt[1] || lt[0]).replace(/[^A-Za-z0-9]/g, '');
+  const sn = SN[items[0].s] || items[0].s;
+  const fileName = (items.length > 1 ? `Sheet1_All3_Shift${sn}_b${items[0].b}` : `${ln}_Shift${sn}_b${items[0].b}`) + '.png';
+
+  if (!downloadOnly && navigator.share && navigator.canShare) {
+    try {
+      const file = new File([blob], fileName, { type: 'image/png' });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: fileName });
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+  const u = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = u;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 4000);
+  if (btn) {
+    const orig = btn.textContent;
+    btn.textContent = '✓ PNG Saved';
+    setTimeout(() => { btn.textContent = orig; }, 1400);
+  }
+}
+
+/* ============================================================================
+   9. NATIVE .XLSX BUILDER (OOXML ZIP — NO EXTERNAL LIBRARIES NEEDED)
+   ============================================================================ */
+function utf8b(s) {
+  return new TextEncoder().encode(String(s));
+}
+let CRC_T = null;
+function crc32(buf) {
+  if (!CRC_T) {
+    CRC_T = [];
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      CRC_T[n] = c >>> 0;
+    }
+  }
+  let crc = 0xFFFFFFFF;
+  for (let i = 0; i < buf.length; i++) crc = CRC_T[(crc ^ buf[i]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function zipStore(files) {
+  const now = new Date(), parts = [], cd = [];
+  let off = 0;
+  const tm = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) | ((now.getSeconds() / 2) & 31);
+  const dt = (((now.getFullYear() - 1980) & 127) << 9) | (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+  files.forEach(f => {
+    const nb = utf8b(f.name), data = f.data, crc = crc32(data);
+    const lh = new Uint8Array(30 + nb.length), lv = new DataView(lh.buffer);
+    lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true); lv.setUint16(8, 0, true);
+    lv.setUint16(10, tm, true); lv.setUint16(12, dt, true); lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true); lv.setUint32(22, data.length, true); lv.setUint16(26, nb.length, true); lv.setUint16(28, 0, true);
+    lh.set(nb, 30);
+    parts.push(lh, data);
+    const ch = new Uint8Array(46 + nb.length), cv = new DataView(ch.buffer);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, 0x0800, true); cv.setUint16(10, 0, true);
+    cv.setUint16(12, tm, true); cv.setUint16(14, dt, true); cv.setUint32(16, crc, true);
+    cv.setUint32(20, data.length, true); cv.setUint32(24, data.length, true); cv.setUint16(28, nb.length, true);
+    cv.setUint32(42, off, true);
+    ch.set(nb, 46);
+    cd.push(ch);
+    off += lh.length + data.length;
+  });
+  let cdSize = 0; cd.forEach(a => { cdSize += a.length; });
+  const eocd = new Uint8Array(22), ev = new DataView(eocd.buffer);
+  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
+  ev.setUint32(12, cdSize, true); ev.setUint32(16, off, true);
+  const all = parts.concat(cd, [eocd]);
+  let total = 0; all.forEach(a => { total += a.length; });
+  const out = new Uint8Array(total);
+  let p = 0; all.forEach(a => { out.set(a, p); p += a.length; });
+  return out;
+}
+function colName(n) {
+  let s = '';
+  while (n > 0) {
+    const m = (n - 1) % 26;
+    s = String.fromCharCode(65 + m) + s;
+    n = (n - m - 1) / 26;
+  }
+  return s;
+}
+function xesc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function xlsTblHtml(L, s, row0, nMax, withHead) {
+  const rows = Array.from(gi(`${L.id}_b${s}`).rows), n = L.n, lw = String.fromCharCode(76 + n);
+  const B = 'border:1px solid #000;text-align:center;font:10pt Calibri;';
+  const bl = 'background:#9CC3EE;font-weight:bold;';
+  const c = (v, st, x) => `<td style="${B}${st || ''}"${x || ''}>${v}</td>`;
+  const rs = (t, w) => c(t, bl + (w ? `width:${w}px;` : ''), ' rowspan="2"');
+  const F = ['dd/mm/yyyy', 'h:mm', '@', '0', '0.00', '0.00', '0.00', '0.00', '0.00', '0.00', '0.0'];
+  let h = '';
+  if (withHead) {
+    h += '<tr><td></td>' + rs('Date', 80) + rs('Time', 50) + rs('Product Name', 190) + rs('Batch No.', 95) +
+      ['M/C', 'FFA', 'FA', 'Cl', 'Gly', 'TFM', 'Temp'].map(t => c(t, bl)).join('') +
+      c(`NET Weight  ${L.gm} GM`, bl, ` colspan="${nMax}"`) + rs('Avrg weight') + '</tr>' +
+      '<tr><td></td>' + SPEC.map(t => c(t, bl)).join('') + [...Array(nMax)].map((_, i) => c(i < n ? i + 1 : '', bl)).join('') + '</tr>';
+  }
+  rows.forEach((tr, i) => {
+    const r = row0 + i, vals = Array.from(tr.cells).map(x => x.textContent.trim());
+    h += '<tr><td></td>';
+    vals.forEach((v, j) => {
+      const nf = j < 11 ? F[j] : '0.00';
+      const st = `mso-number-format:'${nf}';`;
+      const isAv = j === vals.length - 1;
+      if (isAv) for (let q2 = n; q2 < nMax; q2++) h += c('', st);
+      if (j === 9 && v !== '') h += c(v, st, ` x:fmla="=((100-SUM(F${r}:J${r})-2)/1.086)"`);
+      else if (isAv) h += c(v, st, ` x:fmla="=AVERAGE(M${r}:${lw}${r})"`);
+      else h += c(xesc(v), st);
+    });
+    h += '</tr>';
+  });
+  return h;
+}
+function htmlTableToXlsx(html, sheetName) {
+  const doc = new DOMParser().parseFromString('<table>' + html + '</table>', 'text/html');
+  const tbl = doc.querySelector('table');
+  const trs = Array.from(tbl.querySelectorAll('tr'));
+  const occ = [], cells = [], merges = [], colW = {};
+  for (let i = 0; i < trs.length; i++) {
+    occ[i] = occ[i] || []; cells[i] = cells[i] || [];
+    let ci = 0;
+    Array.from(trs[i].children).forEach(td => {
+      while (occ[i][ci]) ci++;
+      const rs = +(td.getAttribute('rowspan') || 1), cs = +(td.getAttribute('colspan') || 1);
+      const st = {};
+      String(td.getAttribute('style') || '').split(';').forEach(p => {
+        const idx = p.indexOf(':');
+        if (idx > 0) st[p.slice(0, idx).trim().toLowerCase()] = p.slice(idx + 1).trim().replace(/^['"]|['"]$/g, '');
+      });
+      if (st.width && !colW[ci]) colW[ci] = parseFloat(st.width) || 0;
+      cells[i][ci] = { td, rs, cs, st };
+      for (let a = 0; a < rs; a++) {
+        occ[i + a] = occ[i + a] || []; cells[i + a] = cells[i + a] || [];
+        for (let b = 0; b < cs; b++) { occ[i + a][ci + b] = true; if (a || b) cells[i + a][ci + b] = null; }
+      }
+      if (rs > 1 || cs > 1) merges.push({ r1: i + 1, c1: ci + 1, r2: i + rs, c2: ci + cs });
+      ci += cs;
+    });
+  }
+  const fonts = ['<font><sz val="10"/><color rgb="FF000000"/><name val="Calibri"/></font>', '<font><b/><sz val="10"/><color rgb="FF000000"/><name val="Calibri"/></font>'];
+  const fills = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>', '<fill><patternFill patternType="solid"><fgColor rgb="FF9CC3EE"/><bgColor indexed="64"/></patternFill></fill>'];
+  const borders = ['<border><left/><right/><top/><bottom/><diagonal/></border>', '<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>'];
+  const xfs = [], xfMap = {}, numFmts = [], nfMap = {};
+  const getNf = code => {
+    if (!code) return 0;
+    if (nfMap[code] === undefined) {
+      nfMap[code] = 164 + numFmts.length;
+      numFmts.push(`<numFmt numFmtId="${nfMap[code]}" formatCode="${xesc(code)}"/>`);
+    }
+    return nfMap[code];
+  };
+  const getXf = (f, l, b, n) => {
+    const k = `${f}|${l}|${b}|${n}`;
+    if (xfMap[k] === undefined) {
+      xfMap[k] = xfs.length;
+      xfs.push(`<xf numFmtId="${n}" fontId="${f}" fillId="${l}" borderId="${b}" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>`);
+    }
+    return xfMap[k];
+  };
+  getXf(0, 0, 0, 0);
+  let maxCol = 1;
+  for (let i = 0; i < trs.length; i++) for (let j = 0; j < (cells[i] || []).length; j++) if (cells[i][j]) maxCol = Math.max(maxCol, j + 1);
+  let sx = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="A1:${colName(maxCol)}${Math.max(1, trs.length)}"/><cols>`;
+  for (let i = 0; i < maxCol; i++) {
+    const w = colW[i] ? Math.round(colW[i] / 7 * 10) / 10 : 10;
+    sx += `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`;
+  }
+  sx += '</cols><sheetData>';
+  for (let i = 0; i < trs.length; i++) {
+    sx += `<row r="${i + 1}">`;
+    for (let cc = 0; cc < (cells[i] || []).length; cc++) {
+      const cell = cells[i][cc];
+      if (!cell) continue;
+      const st = cell.st, td = cell.td;
+      const txt = (td.textContent || '').trim();
+      const bold = /bold/.test(st['font-weight'] || '') ? 1 : 0;
+      const fill = /9cc3ee/i.test(st.background || '') ? 2 : 0;
+      const bd = st.border ? 1 : 0;
+      const nf = getNf(st['mso-number-format'] || '');
+      const sIdx = getXf(bold, fill, bd, nf);
+      const ref = colName(cc + 1) + (i + 1);
+      const fml = td.getAttribute('x:fmla');
+      const isNum = /^-?\d+(\.\d+)?$/.test(txt);
+      if (fml) sx += `<c r="${ref}" s="${sIdx}"><f>${xesc(fml.replace(/^=/, ''))}</f></c>`;
+      else if (txt === '') sx += `<c r="${ref}" s="${sIdx}"/>`;
+      else if (isNum && st['mso-number-format'] !== '@') sx += `<c r="${ref}" s="${sIdx}"><v>${parseFloat(txt)}</v></c>`;
+      else sx += `<c r="${ref}" s="${sIdx}" t="inlineStr"><is><t>${xesc(txt)}</t></is></c>`;
+    }
+    sx += '</row>';
+  }
+  sx += '</sheetData>';
+  if (merges.length) {
+    sx += `<mergeCells count="${merges.length}">` + merges.map(m => `<mergeCell ref="${colName(m.c1)}${m.r1}:${colName(m.c2)}${m.r2}"/>`).join('') + '</mergeCells>';
+  }
+  sx += '</worksheet>';
+  const ct = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const wb = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${xesc(sheetName || 'Sheet1')}" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="0" fullCalcOnLoad="1"/></workbook>`;
+  const wbr = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  const sty = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${numFmts.length ? `<numFmts count="${numFmts.length}">${numFmts.join('')}</numFmts>` : ''}<fonts count="${fonts.length}">${fonts.join('')}</fonts><fills count="${fills.length}">${fills.join('')}</fills><borders count="${borders.length}">${borders.join('')}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${xfs.length}">${xfs.join('')}</cellXfs></styleSheet>`;
+  return zipStore([
+    { name: '[Content_Types].xml', data: utf8b(ct) },
+    { name: '_rels/.rels', data: utf8b(rels) },
+    { name: 'xl/workbook.xml', data: utf8b(wb) },
+    { name: 'xl/_rels/workbook.xml.rels', data: utf8b(wbr) },
+    { name: 'xl/styles.xml', data: utf8b(sty) },
+    { name: 'xl/worksheets/sheet1.xml', data: utf8b(sx) }
+  ]);
+}
+function triggerXlsxDownload(bytes, name) {
+  const b = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const u = URL.createObjectURL(b), a = document.createElement('a');
+  a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 4000);
+}
+function exportSingleXlsx(L, s, btn) {
+  const t = L.title.split(' - ')[0].replace(' ', '');
+  const dt = dtf(getVal('date' + s)).replace(/\//g, '-');
+  triggerXlsxDownload(htmlTableToXlsx(xlsTblHtml(L, s, 3, L.n, true), `${t}_Shift${SN[s]}`), `${t}_Shift${SN[s]}_${dt}.xlsx`);
+  if (btn) pToast(`Exported ${L.title.split(' - ')[0]} to Excel ✓`, true);
+}
+function exportAllThreeXlsx(s, btn) {
+  const nMax = Math.max(...LINES.map(L => L.n));
+  let h = '', row = 1;
+  LINES.forEach((L, idx) => {
+    const cnt = gi(`${L.id}_b${s}`).rows.length;
+    h += xlsTblHtml(L, s, row + (idx ? 0 : 2), nMax, idx === 0);
+    row += cnt + (idx ? 0 : 2);
+    if (idx < LINES.length - 1) {
+      h += '<tr><td style="height:12px"></td></tr>';
+      row += 1;
+    }
+  });
+  const dt = dtf(getVal('date' + s)).replace(/\//g, '-');
+  triggerXlsxDownload(htmlTableToXlsx(h, `All 3 Lines - Shift ${SN[s]}`), `All3Lines_Shift${SN[s]}_${dt}.xlsx`);
+  if (btn) pToast(`Exported all 3 lines for Shift ${SN[s]} ✓`, true);
+}
+
+/* ============================================================================
+   10. BOOTSTRAP & BACKGROUND AUTO-POLLING
+   ============================================================================ */
+/* ============================================================================
+   10. WRITE INTO THE FACTORY'S EXCEL WORKBOOK  (Daily Soap bar Analysis)
+   The shift rows are written straight into the original workbook: every line
+   lands on the first free row of its own sheet — exactly where you paste them
+   today.  On a computer (Chrome / Edge) the file itself is updated in place.
+   ============================================================================ */
+let xlBook = null, xlName = '', xlHandle = null, xlFresh = false;
+
+function xlEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function xlNum(v) {
+  const t = String(v === undefined || v === null ? '' : v).trim();
+  if (t === '') return '';
+  const n = parseFloat(t.replace(/,/g, ''));
+  return isNaN(n) ? t : n;
+}
+async function xlEngine() {
+  if (window.ExcelJS) return window.ExcelJS;
+  await new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'vendor/exceljs.min.js';
+    sc.onload = () => res();
+    sc.onerror = () => rej(new Error('the Excel engine file is missing (vendor/exceljs.min.js)'));
+    document.head.appendChild(sc);
+  });
+  return window.ExcelJS;
+}
+/* the app says "Line 1 Savannah" but the sheet is "Line 1 Savannah " (a trailing
+   space) — and someone may rename a sheet in Excel — so we look for it in
+   three ways and say which one worked:
+     1. the name (spaces/punctuation ignored: "Line 3 Royal (90-10)" = "Line 3 Royal (90:10)")
+     2. the name at the start of a sheet name
+     3. the only sheet with the right columns for this line (unique or nothing) */
+const xlOverride = {};          /* line id -> sheet name chosen by hand */
+function xlNorm(s) { return String(s == null ? '' : s).trim().toLowerCase().replace(/[^a-z0-9]/g, ''); }
+function xlFindSheet(book, name, n) {
+  if (!book || !name) return null;
+  const list = book.worksheets || [];
+  const want = xlNorm(name);
+  if (want) {
+    let hit = list.find(w => xlNorm(w.name) === want);
+    if (hit) return { ws: hit, how: 'name' };
+    hit = list.find(w => xlNorm(w.name).startsWith(want));
+    if (hit) return { ws: hit, how: 'name' };
+  }
+  /* the sheet was renamed: fall back to its structure — only if it is unique */
+  const byShape = list.filter(w => xlHeader(w, n));
+  if (byShape.length === 1) return { ws: byShape[0], how: 'structure' };
+  return null;
+}
+/* where does every field go in this sheet?  (read the sheet's own header row) */
+function xlHeader(ws, n) {
+  let hr = 0, c;
+  for (let r = 1; r <= 8 && !hr; r++) {
+    for (c = 1; c <= 30; c++) {
+      const t = String(ws.getCell(r, c).value == null ? '' : ws.getCell(r, c).value).trim().toLowerCase();
+      if (t === 'date') { hr = r; break; }
+    }
+  }
+  if (!hr) return null;
+  let cDate = 0, cTemp = 0, cAvg = 0;
+  for (c = 1; c <= 30; c++) {
+    const t = String(ws.getCell(hr, c).value == null ? '' : ws.getCell(hr, c).value).trim().toLowerCase();
+    if (!t) continue;
+    if (!cDate && t === 'date') cDate = c;
+    if (t.indexOf('temp') >= 0) cTemp = c;
+    if (t.indexOf('avrg') >= 0 || t.indexOf('average') >= 0) cAvg = c;
+  }
+  if (!cDate || !cTemp || !cAvg) return null;
+  if (cTemp - cDate + 1 !== 11) return null;          /* 11 fields: date..temp */
+  const firstW = cTemp + 1, lastW = cAvg - 1;
+  if (lastW - firstW + 1 !== n) return null;          /* the sheet's weights ≠ this line */
+  return { cDate, cTemp, cAvg, firstW, lastW, nW: lastW - firstW + 1 };
+}
+/* Is this cell really empty?  The factory sheets carry the average formula
+   (=AVERAGE(M4:T4)) down the whole column, so a row that holds only that
+   formula - or its #DIV/0! - is an empty row of the pre-built table, not data.
+   ExcelJS hands a formula back as an object and String(object) is never empty,
+   which is why the block used to slide to the bottom of the empty tables
+   instead of landing under the last real row (Aly, 2026-12-11). */
+function xlBlank(v) {
+  if (v === null || v === undefined) return true;
+  if (v instanceof Date) return false;
+  if (typeof v === 'string') {
+    const t = v.trim();
+    return t === '' || /^#(DIV\/0!|N\/A|VALUE!|REF!|NAME\?|NUM!|NULL!|GETTING_DATA)$/i.test(t);
+  }
+  if (typeof v === 'number' || typeof v === 'boolean') return false;
+  if (Array.isArray(v)) return v.every(xlBlank);
+  if (typeof v === 'object') {
+    if (v.error) return true;                                  /* an error cell */
+    if (v.result !== undefined) return xlBlank(v.result);      /* a formula: look at its result */
+    if (v.richText) return xlBlank(v.richText.map(x => x.text).join(''));
+    if (v.text !== undefined) return xlBlank(v.text);
+    return true;                                               /* a formula with no stored result */
+  }
+  return String(v).trim() === '';
+}
+/* the first free row = the row after the last row that holds REAL data (never
+   a hole in the middle).  The average column is not asked: it is the only
+   column the empty tables are filled in, and the app writes it itself. */
+function xlNextRow(ws, h) {
+  let last = 0;
+  ws.eachRow({ includeEmpty: false }, (row, rn) => {
+    for (let c = h.cDate; c <= h.lastW; c++) {
+      if (!xlBlank(ws.getCell(rn, c).value)) { if (rn > last) last = rn; break; }
+    }
+  });
+  return last + 1;
+}
+/* the rows of one line on one shift — exactly what the Copy button copies */
+function xlRowsFor(L, s) {
+  const tb = gi(L.id + '_b' + s);
+  if (!tb) return [];
+  return Array.from(tb.rows)
+    .map(tr => Array.from(tr.cells).map(c => String(c.textContent || '').trim()))
+    .filter(t => t.slice(4).some(v => v !== ''));     /* skip a row with no reading */
+}
+function xlChosenLines(s) {
+  const sel = gi('xl-lines-s' + s);
+  const v = sel ? sel.value : 'all';
+  return LINES.filter(L => v === 'all' || L.id === v);
+}
+/* Excel serials (1900 system) — built with UTC so the clock of the PC
+   can never move the date by a day */
+function xlSerialDate(d, m, y) { return (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000; }
+function xlSerialTime(h, mi) { return (h * 60 + mi) / 1440; }
+
+/* the format of the rows we write: the MOST COMMON format of the data rows of
+   the sheet - a broken row (a wrong font, a colour, a text format...) can never
+   change what we paste. The borders of the block are ours: medium on the top
+   of the first row and on the bottom of the last one, like the factory sheets. */
+function xlRowKey(ws, rn, c1, c2) {
+  const parts = [];
+  for (let c = c1; c <= c2; c++) {
+    const st = ws.getCell(rn, c).style || {};
+    const f = st.font || {}, a = st.alignment || {};
+    parts.push([f.name || '', f.size || '', f.bold ? 'b' : '', f.italic ? 'i' : '',
+                a.horizontal || '', a.vertical || '', st.numFmt || '',
+                (st.fill && st.fill.type) ? 'f' : ''].join('|'));
+  }
+  return parts.join('#');
+}
+function xlRowTemplate(ws, h) {
+  const c1 = h.cDate, c2 = h.cAvg;
+  const rows = [];
+  /* only rows with real data: a row that holds nothing but the average
+     formula of an empty table must not become the template */
+  ws.eachRow({ includeEmpty: false }, (row, rn) => {
+    for (let c = h.cDate; c <= h.lastW; c++) {
+      if (!xlBlank(ws.getCell(rn, c).value)) { rows.push(rn); return; }
+    }
+  });
+  const counts = {}; let best = null, bestN = 0;
+  rows.forEach(rn => {
+    const k = xlRowKey(ws, rn, c1, c2);
+    counts[k] = (counts[k] || 0) + 1;
+    if (counts[k] > bestN) { bestN = counts[k]; best = rn; }
+  });
+  const ref = best || rows[0] || 1;
+  const cols = {};
+  for (let c = c1; c <= c2; c++) {
+    const src = ws.getCell(ref, c);
+    const st = (src && src.style) ? JSON.parse(JSON.stringify(src.style)) : null;
+    const s = st || {};
+    const f = s.font || {}, a = s.alignment || {};
+    cols[c] = {
+      numFmt: s.numFmt || 'General',
+      font: { name: f.name || 'Calibri', size: f.size || 10, bold: (f.bold === undefined ? true : f.bold), italic: !!f.italic, underline: f.underline, color: f.color },
+      alignment: { horizontal: (a.horizontal || 'center'), vertical: (a.vertical || 'center') },
+      fill: s.fill || { type: 'pattern', pattern: 'none' },
+      border: s.border || {}
+    };
+  }
+  /* the height: the most common one of the rows */
+  const hn = {}; let hb = null, hbN = 0;
+  rows.forEach(rn => {
+    let hh = 0; try { hh = ws.getRow(rn).height || 0; } catch (e) { }
+    if (hh) { hn[hh] = (hn[hh] || 0) + 1; if (hn[hh] > hbN) { hbN = hn[hh]; hb = hh; } }
+  });
+  return { cols: cols, height: hb || null, ref: ref };
+}
+/* the clean style of one cell of the block */
+function xlCellStyle(t, isFirst, isLast) {
+  t = t || {};
+  const b = t.border || {};
+  return {
+    numFmt: t.numFmt || 'General',
+    font: t.font || { name: 'Calibri', size: 10, bold: true },
+    alignment: t.alignment || { horizontal: 'center', vertical: 'center' },
+    fill: t.fill || { type: 'pattern', pattern: 'none' },
+    border: { left: b.left || { style: 'thin' }, right: b.right || { style: 'thin' },
+              top: { style: isFirst ? 'medium' : 'thin' }, bottom: { style: isLast ? 'medium' : 'thin' } }
+  };
+}
+/* the weights and the average of the weights always show TWO decimals:
+   110.47 - never 110.4777 (the same two decimals the app shows) */
+function xl2dec(v) {
+  const n = parseFloat(v);
+  if (isNaN(n)) return v;
+  return parseFloat(n.toFixed(2));
+}
+/* Write a value into a cell WITHOUT breaking the sheet's own formulas.
+   The factory sheets carry =AVERAGE(...) down the whole average column, and
+   Excel stores those as ONE shared formula: the first cell holds the formula
+   and every cell below it points at it.  Overwriting that first cell with a
+   plain number leaves the cells below without their master and the workbook
+   can no longer be saved ("Shared Formula master must exist above...").
+   So when a cell already holds a formula we keep the formula and only refresh
+   its stored result - the number on the screen is ours, and Excel recomputes
+   exactly the same value from the weights we wrote. */
+function xlSetValue(cell, val) {
+  const cur = cell.value;
+  if (cur && typeof cur === 'object' && (cur.shareType === 'shared' || cur.sharedFormula)) {
+    cell.value = Object.assign({}, cur, { result: val === null || val === undefined ? { error: '#DIV/0!' } : val });
+    return;
+  }
+  cell.value = val;
+}
+function xlWriteRow(ws, r, h, L, t, tmpl, isFirst, isLast) {
+  const n = L.n;
+  for (let j = 0; j < 11 + n + 1; j++) {
+    const col = h.cDate + j;
+    const cell = ws.getCell(r, col);
+    const st = xlCellStyle(tmpl && tmpl.cols[col], isFirst, isLast);
+    if (j >= 11) st.numFmt = '0.00';        /* the weights + the average */
+    cell.style = st;                          /* never a broken format */
+    const v = t[j] === undefined ? '' : t[j];
+    if (j === 0) {                                   /* Date */
+      const p = v.split('/');
+      xlSetValue(cell, (p.length === 3) ? xlSerialDate(+p[0], +p[1], +p[2]) : (v === '' ? null : v));
+    } else if (j === 1) {                            /* Time */
+      const p = v.split(':');
+      xlSetValue(cell, (p.length >= 2) ? xlSerialTime(+p[0], +p[1]) : (v === '' ? null : v));
+    } else if (j === 2) {                            /* Product name */
+      xlSetValue(cell, v === '' ? null : v);
+    } else {                                         /* everything else is a number */
+      const nv = xlNum(v);
+      xlSetValue(cell, (nv === '' ? null : (j >= 11 ? xl2dec(nv) : nv)));
+    }
+  }
+  /* the average = the mean of the weights, with the same two decimals */
+  const avg = ws.getCell(r, h.cAvg);
+  const ast = xlCellStyle(tmpl && tmpl.cols[h.cAvg], isFirst, isLast);
+  ast.numFmt = '0.00';
+  avg.style = ast;
+  if (tmpl && tmpl.height) ws.getRow(r).height = tmpl.height;   /* the height of the factory */
+  const ws2 = [];
+  for (let k = 0; k < n; k++) { const w = parseW(t[11 + k]); if (!isNaN(w)) ws2.push(w); }
+  xlSetValue(avg, ws2.length ? xl2dec(ws2.reduce((a, b) => a + b, 0) / ws2.length) : null);
+}
+
+function xlSetStatus(s, txt, bad) {
+  const st = gi('xl-status-s' + s);
+  if (!st) return;
+  st.textContent = txt;
+  st.classList.toggle('no', !!bad);
+}
+function xlPlan(s) {
+  const plan = gi('xl-plan-s' + s), st = gi('xl-status-s' + s);
+  if (!plan) return;
+  if (!xlBook) { plan.innerHTML = ''; return; }
+  let html = '<b>' + xlEsc(xlName) + '</b><br>';
+  const sheets = (xlBook.worksheets || []).map(w => w.name);
+  xlChosenLines(s).forEach(L => {
+    const ov = xlOverride[L.id];
+    let hit = null;
+    if (ov) {
+      const w = sheets.find(n => n === ov);
+      if (w) { const ws = (xlBook.worksheets || []).find(x => x.name === w); if (ws && xlHeader(ws, L.n)) hit = { ws: ws, how: 'manual' }; }
+    }
+    if (!hit) hit = xlFindSheet(xlBook, L.sheet, L.n);
+    if (!hit) {
+      html += '⚠ the sheet "' + xlEsc(L.sheet) + '" was not found for ' + xlEsc(L.title) +
+        ' — <select class="xlfix" data-line="' + L.id + '"><option value="">pick the sheet…</option>' +
+        sheets.map(n => '<option value="' + xlEsc(n) + '">' + xlEsc(n) + '</option>').join('') + '</select><br>';
+      return;
+    }
+    const ws = hit.ws;
+    const h = xlHeader(ws, L.n);
+    if (!h) { html += '⚠ "' + xlEsc(ws.name) + '" has different columns — ' + xlEsc(L.title) + ' skipped<br>'; return; }
+    const r0 = xlNextRow(ws, h);
+    const rows = xlRowsFor(L, s);
+    html += '📥 ' + xlEsc(L.title) + ' → <b>' + xlEsc(ws.name) + '</b> · row ' + r0 + (rows.length ? '–' + (r0 + rows.length - 1) : '') + ' (' + rows.length + ' row(s))' +
+      (hit.how === 'structure' ? ' <span style="opacity:.75">(the sheet was renamed — matched by its columns)</span>' : '') +
+      (hit.how === 'manual' ? ' <span style="opacity:.75">(your choice)</span>' : '') + '<br>';
+    if (rows.length) html += '<span style="opacity:.75">' + xlEsc(rows[0].slice(0, 11).join(' · ')) + '</span><br>';
+  });
+  plan.innerHTML = html;
+  plan.querySelectorAll('select.xlfix').forEach(sel => {
+    sel.addEventListener('change', () => {
+      if (sel.value) xlOverride[sel.dataset.line] = sel.value;
+      else delete xlOverride[sel.dataset.line];
+      xlPlan(s);
+    });
+  });
+  const wb = gi('xl-write-s' + s);
+  if (wb) wb.disabled = !xlBook;
+  if (st && !st.textContent) st.textContent = '';
+}
+
+function xlPickByInput() {
+  return new Promise(res => {
+    const i = document.createElement('input');
+    i.type = 'file'; i.accept = '.xlsx';
+    i.style.cssText = 'position:fixed;left:-9999px';
+    i.onchange = () => { const f = i.files && i.files[0]; i.remove(); res(f || null); };
+    document.body.appendChild(i);
+    i.click();
+  });
+}
+async function xlLoad(s) {
+  const st = gi('xl-status-s' + s);
+  try {
+    xlSetStatus(s, 'Opening the workbook…');
+    /* the picker MUST be asked for inside the click (the browser wants the
+       user gesture) — so ask first, load the Excel engine while the user picks */
+    let pickPromise, fallback = false;
+    if (window.showOpenFilePicker) {
+        pickPromise = window.showOpenFilePicker({
+            multiple: false,
+            types: [{ description: 'Excel workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }]
+        });
+    } else {
+        pickPromise = xlPickByInput();
+    }
+    pickPromise.catch(() => {});
+    const ExcelJS = await xlEngine();
+    let picked = null;
+    try {
+        picked = await pickPromise;
+    } catch (e) {
+        if (e && e.name === 'AbortError') { xlSetStatus(s, ''); return false; }   /* the user closed the dialog */
+        fallback = true;                                                        /* the browser refused it */
+    }
+    /* the browser can hand back a list, a folder, or something we cannot read */
+    if (picked && Array.isArray(picked)) picked = picked[0];
+    let handle = null, file = null;
+    if (picked && typeof picked.getFile === 'function') {        /* a real file handle */
+        handle = picked;
+        file = await picked.getFile();
+    } else if (picked && typeof picked.arrayBuffer === 'function') {   /* a plain File */
+        file = picked;
+    } else if (picked && picked.kind === 'directory') {
+        xlSetStatus(s, '⚠ That is a folder — please pick the .xlsx file itself.', true);
+        return false;
+    } else {
+        if (!picked && !fallback) { xlSetStatus(s, ''); return false; }    /* nothing was chosen */
+        console.warn('[xl] the browser gave us something we cannot read:', picked);
+        file = await xlPickByInput();                      /* the classic picker always gives a File */
+        if (!file) { xlSetStatus(s, ''); return false; }
+    }
+    xlHandle = handle;
+    xlName = (handle && handle.name) || (file && file.name) || 'workbook.xlsx';
+    xlBook = await new ExcelJS.Workbook().xlsx.load(await file.arrayBuffer());
+    const note = gi('xl-note-s' + s);
+    if (note) note.textContent = xlHandle
+      ? '🔒 The file stays open on this device — the rows are written into it directly, no download. Keep this tab open and you can write again any time.'
+      : '⚠ This browser cannot write into the file in place. Use Chrome or Edge on the computer for that — here you get the updated file to replace the old one.';
+    xlFresh = true;
+    xlPlan(s);
+    return true;
+  } catch (e) {
+    if (e && e.name === 'AbortError') { xlSetStatus(s, ''); return false; }
+    xlSetStatus(s, 'ERROR: ' + e.message, true);
+    return false;
+  }
+}
+async function xlOpen(s) {
+  const st = gi('xl-status-s' + s);
+  if (await xlLoad(s)) xlSetStatus(s, '✅ ' + xlName + ' is open — check the plan below, then press "Write into the file".');
+}
+async function xlOpenWrite(s) {
+  const st = gi('xl-status-s' + s);
+  if (!await xlLoad(s)) return;
+  xlSetStatus(s, '✅ ' + xlName + ' is open — writing now…');
+  await xlWrite(s);
+}
+async function xlWrite(s) {
+  const st = gi('xl-status-s' + s);
+  if (!xlBook) { xlSetStatus(s, 'Open your Excel file first.', true); return; }
+  try {
+    xlSetStatus(s, 'Writing into the workbook…');
+    const ExcelJS = await xlEngine();
+    let book = xlBook;
+    if (xlHandle && !xlFresh) {                      /* re-read: never lose Excel's own edits */
+      const f = await xlHandle.getFile();
+      book = await new ExcelJS.Workbook().xlsx.load(await f.arrayBuffer());
+    }
+    xlFresh = false;
+    const now = new Date();
+    book.created = (book.created instanceof Date && !isNaN(book.created)) ? book.created : now;
+    book.modified = now;
+    const done = [];
+    for (const L of xlChosenLines(s)) {
+      const ov = xlOverride[L.id];
+      let hit = null;
+      if (ov) {
+        const w = (book.worksheets || []).find(x => x.name === ov);
+        if (w && xlHeader(w, L.n)) hit = { ws: w, how: 'manual' };
+      }
+      if (!hit) hit = xlFindSheet(book, L.sheet, L.n);
+      if (!hit) { done.push('⚠ ' + L.title + ': sheet not found — pick it in the plan'); continue; }
+      const ws = hit.ws;
+      const h = xlHeader(ws, L.n);
+      if (!h) { done.push('⚠ ' + L.title + ': sheet columns do not match'); continue; }
+      const rows = xlRowsFor(L, s);
+      if (!rows.length) { done.push('· ' + L.title + ': nothing to write'); continue; }
+      let r = xlNextRow(ws, h);
+      const start = r;
+      const tmpl = xlRowTemplate(ws, h);      /* the clean format of this sheet */
+      rows.forEach((t, i) => { xlWriteRow(ws, r, h, L, t, tmpl, i === 0, i === rows.length - 1); r++; });
+      done.push('📥 ' + rows.length + ' row(s) → ' + ws.name + ' row ' + start + (hit.how === 'structure' ? ' (matched by columns)' : ''));
+    }
+    const buf = await book.xlsx.writeBuffer();
+    if (xlHandle) {
+      const w = await xlHandle.createWritable();
+      await w.write(buf);
+      await w.close();
+    } else {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = xlName || 'workbook.xlsx';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+    }
+    xlPlan(s);
+    xlSetStatus(s, (xlHandle ? '✅ ' : '⬇️ ') + done.join(' · ') + (xlHandle ? ' — the file was updated in place (no download).' : ' — download the updated file and replace the old one.'));
+  } catch (e) {
+    xlSetStatus(s, 'ERROR: ' + e.message, true);
+  }
+}
+
+(function initApp() {
+  buildAllDOM();
+  gi('l3sel').value = L3k;
+  const savedZoom = sRead('imgZoom', '100');
+  $$('.isz').forEach(s => { s.value = savedZoom; });
+  document.documentElement.style.setProperty('--z', (+savedZoom || 100) / 100);
+
+  loadLocalState();
+  bindAllEvents();
+
+  applyViews();
+
+  const lastPg = sRead('activePg', 'sh1');
+  if (gi(lastPg)) {
+    $$('section.pg').forEach(s => s.classList.toggle('on', s.id === lastPg));
+    $$('nav a.tab').forEach(a => a.classList.toggle('on', a.dataset.pg === lastPg));
+  }
+
+  syncNow();
+  setInterval(() => {
+    if (!document.hidden && !SYNC.busy) syncNow({ pullOnly: true });
+  }, 25000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) {
+      applyAutoDates();          /* keep the shift dates on the right day */
+      refreshAllViews();
+      syncNow({ pullOnly: true });
+    }
+  });
+
+  const ib = gi('install');
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredPrompt = e;
+    if (ib) ib.hidden = false;
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredPrompt = null;
+    if (ib) ib.hidden = true;
+  });
+  if (ib) {
+    /* iPhone Safari has no beforeinstallprompt: the app is added from the
+       Share menu.  The button shows anyway and explains the 2 steps. */
+    setTimeout(() => { if (!deferredPrompt) ib.hidden = false; }, 2000);
+    ib.addEventListener('click', () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        deferredPrompt.userChoice.finally(() => {
+          deferredPrompt = null;
+          ib.hidden = true;
+        });
+      } else if (typeof pToast === 'function') {
+        pToast('To install: on Android tap the menu (⋮) then "Install app" - on iPhone tap Share then "Add to Home Screen"', true);
+      }
+    });
+  }
+})();
+</script>
+<script>
+/* ============================================================================
+   OPEN AT THE HOUR OF THE DAY
+   The factory works in ranges of hours (Shift A 08:30-15:30, Shift B
+   16:30-23:30, Shift C 00:30-07:30) - the operator opens the app at whatever
+   hour it is, so we jump to the page that covers this hour and scroll to that
+   hour in the 8-hour table.
+   ============================================================================ */
+(function(){
+  function currentHour(){ return new Date().getHours(); }
+  function pageOfHour(h){
+    if (h >= 8 && h <= 15) return { pg: 'sh1', s: 1 };
+    if (h >= 16 && h <= 23) return { pg: 'sh2', s: 2 };
+    if (h >= 0 && h <= 7) return { pg: 'sh3', s: 3 };
+    return null;
+  }
+  function rowOfHour(s, h) {
+    var tb = document.getElementById('l1_b' + s);
+    if (!tb) return null;
+    var rows = tb.rows, fallback = null;
+    for (var i = 0; i < rows.length; i++) {
+      var txt = (rows[i].cells[1] || {}).textContent || '';
+      var m = /(\d{1,2}):(\d{2})/.exec(txt);
+      if (!m) continue;
+      if (!fallback) fallback = rows[i];
+      if (+m[1] === h) { fallback = rows[i]; break; }
+    }
+    return fallback;
+  }
+  function scrollToHour(s, h) {
+    var row = rowOfHour(s, h);
+    if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  function go() {
+    var h = currentHour(), t = pageOfHour(h);
+    if (!t) return;
+    var cur = document.querySelector('section.pg.on');
+    if (!cur || cur.id !== t.pg) {
+      var tab = document.querySelector('nav a.tab[data-pg="' + t.pg + '"]');
+      if (tab) tab.click();          /* the app's own handler - it scrolls to the top */
+    }
+    /* the app draws everything a moment later, so we scroll again once the
+       page has its final height (the first scroll can be clamped) */
+    setTimeout(function () { scrollToHour(t.s, h); }, 160);
+    setTimeout(function () { scrollToHour(t.s, h); }, 700);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go);
+  else setTimeout(go, 90);
+})();
+</script>
+
+<script>
+/* The Line 3 variant (Royal = 6 soaps / Lemon = 5 soaps).
+   The binding lives here, on its own, so the rest of the app code is untouched. */
+(function () {
+  var switchLine3Variant = function (newVar) {
+    if (newVar !== 'royal' && newVar !== 'lemon') return;
+    if (newVar === L3k) return;
+    saveLocalState();                       /* the old variant keeps its own data */
+    L3k = newVar;
+    sWrite('L3Variant', L3k);
+    var sel = gi('l3sel');
+    if (sel) sel.value = L3k;
+    /* the two variants use the same keys (l3s1b1_c0 ...) - the old values
+       must go, or the new sheet would show the weights of the other one */
+    Object.keys(STATE.v).forEach(function (k) {
+      if (isL3Key(k)) { delete STATE.v[k]; delete STATE.ft[k]; delete GENERATED[k]; }
+    });
+    buildAllDOM();
+    loadLocalState();
+    bindEntryInputs();
+    refreshAllViews();
+    syncNow();
+  };
+  var sel = gi('l3sel');
+  if (sel && !sel.__variantBound) {
+    sel.__variantBound = true;
+    sel.addEventListener('change', function (ev) { switchLine3Variant(ev.target.value); });
+  }
+})();
+</script>
+</body>
+    </html>
