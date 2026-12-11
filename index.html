@@ -838,12 +838,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       <button id="syncClose" type="button">&times;</button>
     </div>
     <label style="margin-bottom:10px">
-      <span>Sync code - paste once, it works for every app</span>
+      <span>Sync code - already set; change it only if the address changes</span>
       <textarea id="syncCodeInp" rows="2" spellcheck="false"></textarea>
-    </label>
-    <label style="margin-bottom:10px">
-      <span>Encryption PIN</span>
-      <input id="syncPinInp" type="password" inputmode="numeric" placeholder="PIN">
     </label>
     <div class="bar">
       <button id="syncSaveBtn" class="p" type="button">Save &amp; Sync Now</button>
@@ -2079,6 +2075,9 @@ async function readCloudDoc() {
     }
     return { doc: JSON.parse(new TextDecoder().decode(pt)), etag };
   }
+  if (typeof body.plain === 'string') {
+    try { return { doc: JSON.parse(body.plain), etag }; } catch (e) { return { doc: null, etag }; }
+  }
   return { doc: body.sv === 2 ? body : null, etag };
 }
 
@@ -2178,25 +2177,34 @@ function mergeCloudAndLocal(remoteDoc) {
 async function writeCloudDoc(plainObj, etag) {
   const url = (SYNC.code || DEFAULT_CLOUD_URL || '').trim();
   if (!url) throw new Error('No sync code on this device');
-  if (!SYNC.salt) {
-    SYNC.salt = b64(crypto.getRandomValues(new Uint8Array(16)));
-    syncPersistMeta();
+  /* no PIN any more: the cloud copy is plain JSON. A device that still has an
+     old PIN keeps writing encrypted copies so nothing it holds is lost. */
+  let envelope;
+  if (SYNC.pin) {
+    if (!SYNC.salt) {
+      SYNC.salt = b64(crypto.getRandomValues(new Uint8Array(16)));
+      syncPersistMeta();
+    }
+    const key = await deriveAesKey(SYNC.salt);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv },
+      key,
+      new TextEncoder().encode(JSON.stringify(plainObj))
+    );
+    envelope = {
+      v: 2,
+      sv: 2,
+      enc: 'aesgcm',
+      salt: SYNC.salt,
+      iv: b64(iv),
+      ct: b64(new Uint8Array(ct))
+    };
+  } else {
+    /* plain text, not a nested object: Firebase drops empty arrays and nulls from
+       nested JSON, and the app's own shape must survive exactly as written. */
+    envelope = { v: 2, sv: 2, plain: JSON.stringify(plainObj) };
   }
-  const key = await deriveAesKey(SYNC.salt);
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
-    key,
-    new TextEncoder().encode(JSON.stringify(plainObj))
-  );
-  const envelope = {
-    v: 2,
-    sv: 2,
-    enc: 'aesgcm',
-    salt: SYNC.salt,
-    iv: b64(iv),
-    ct: b64(new Uint8Array(ct))
-  };
   const headers = { 'Content-Type': 'application/json' };
   if (etag) headers['if-match'] = etag;
   const res = await fetch(url, {
@@ -2264,7 +2272,6 @@ function applySyncCode(raw){
 
 /* Unified Two-Way Sync (Pull + Per-Field Merge + Push if needed) */
 async function syncNow(opts = {}) {
-  if (!SYNC.pin) { setSyncStatus('off', '🔒 Sync is off - set the encryption PIN'); return; }
   if (!(SYNC.code || DEFAULT_CLOUD_URL)) { setSyncStatus('off', '🔒 No sync code on this device'); return; }
   if (SYNC.busy) {
     SYNC.pendingPush = true;
@@ -2618,8 +2625,10 @@ function handleButtonClicks(ev) {
   }
 
   if (b.id === 'syncBtn') {
-    gi('syncCodeInp').value = localStorage.getItem('instinct_sync_all') || SYNC.code || DEFAULT_CLOUD_URL;
-    gi('syncPinInp').value = SYNC.pin || '';
+    /* the code is entered once and never shown again: the field starts empty */
+    gi('syncCodeInp').value = '';
+    gi('syncCodeInp').placeholder = (SYNC.code || DEFAULT_CLOUD_URL) ? 'Code is set on this device - leave empty to keep it' : 'Paste the code once';
+    gi('syncModalMsg').textContent = (SYNC.code || DEFAULT_CLOUD_URL) ? 'Code set on this device.' : 'No code yet - paste it once.';
     gi('syncModal').removeAttribute('hidden');
     return;
   }
@@ -2630,32 +2639,18 @@ function handleButtonClicks(ev) {
   }
 
   if (b.id === 'syncSaveBtn') {
-    const newPin = gi('syncPinInp').value.trim();
-    const oldPin = SYNC.pin;
-    SYNC.code = applySyncCode(gi('syncCodeInp').value);
-    if (!newPin) { gi('syncModalMsg').textContent = 'Enter a PIN - it encrypts the copy in the cloud.'; return; }
-    if (oldPin && newPin !== oldPin) {
-      gi('syncModalMsg').textContent = 'Changing the PIN: re-encrypting the cloud copy...';
-      rekeyCloud(oldPin, newPin).then(() => {
-        gi('syncModal').setAttribute('hidden', '');
-        syncNow({ toast: true, toastMsg: 'PIN changed - the cloud copy is re-encrypted ✓' });
-      }).catch(err => {
-        gi('syncModalMsg').textContent = 'Could not change the PIN: ' + (err && err.message ? err.message : err) + ' - nothing was changed.';
-      });
-      return;
-    }
-    SYNC.pin = newPin;
+    const typedCode = gi('syncCodeInp').value.trim();
+    if (typedCode) SYNC.code = applySyncCode(typedCode);
+    gi('syncCodeInp').value = '';
+    SYNC.pin = '';
     syncPersistMeta();
     gi('syncModal').setAttribute('hidden', '');
-    syncNow({ toast: true, toastMsg: 'Cloud settings saved & synced ✓' });
+    syncNow({ toast: false });
     return;
   }
 
   if (b.id === 'syncForcePushBtn') {
-    const fpPin = gi('syncPinInp').value.trim();
-    if (!fpPin) { gi('syncModalMsg').textContent = 'Enter a PIN first.'; return; }
-    SYNC.code = applySyncCode(gi('syncCodeInp').value);
-    SYNC.pin = fpPin;
+    SYNC.pin = '';
     syncPersistMeta();
     gi('syncModal').setAttribute('hidden', '');
     syncNow({ forcePush: true, toast: true, toastMsg: 'Forced push of all local data to Cloud ✓' });
