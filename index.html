@@ -627,6 +627,23 @@ td.fa-cell {
   font-size: 22px;
   padding: 0 6px;
 }
+/* Share selections: one tick per line that goes into the combined image */
+.ssel-sub { color: var(--mut); font-size: 12.5px; line-height: 1.5; margin: 2px 0 10px; }
+.ssel-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.ssel-row input { width: 20px; height: 20px; margin: 0; flex: 0 0 auto; }
+.ssel-row.off { opacity: 0.55; }
+.ssel-row.off input { opacity: 0.4; }
 /* the phone: bigger targets, the data first, no zoom on the inputs */
 @media (max-width: 560px) {
   body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
@@ -861,6 +878,21 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     <div class="bar" style="justify-content:flex-end">
       <button id="confirmCancel" type="button">Cancel</button>
       <button id="confirmOk" class="p" type="button">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- SHARE SELECTIONS MODAL: pick which lines go into the one combined PNG -->
+<div id="shareSelModal" class="modal-backdrop" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <span id="shareSelTitle">📤 Share selections</span>
+      <button id="shareSelClose" type="button">&times;</button>
+    </div>
+    <div id="shareSelBody"></div>
+    <div class="bar" style="justify-content:flex-end">
+      <button id="shareSelCancel" type="button">Cancel</button>
+      <button id="shareSelGo" class="p" type="button">📤 Share</button>
     </div>
   </div>
 </div>
@@ -1318,10 +1350,9 @@ function buildAllDOM() {
             </label>
             ${LINES.map(L => `
               <button data-img="${L.id}s${s}b${b}" type="button">📤 Share ${L.title.split(' - ')[0]}</button>
-              <button data-imgp="${L.id}s${s}b${b}" type="button">🖼 Save PNG ${L.title.split(' - ')[0]}</button>
             `).join('')}
             <button class="p" data-imgg="s${s}b${b}" type="button">📤 Share All 3</button>
-            <button data-imgs="s${s}b${b}" type="button">🖼 Save All 3 PNG</button>
+            <button data-sel="s${s}b${b}" type="button">📤 Share selections</button>
             <button data-sv="1" type="button">💾 Save</button>
           </div>
         </div>
@@ -2721,16 +2752,14 @@ function handleButtonClicks(ev) {
     return;
   }
 
-  // Share / Save PNG Images of Sheet1
+  // Share Images of Sheet1 — one line, all 3, or the lines picked in Share selections
   let m;
   if (b.dataset.img && (m = b.dataset.img.match(/^(l\d)s(\d)b(\d)$/))) {
-    shareOrSavePng([{ L: LINES.find(x => x.id === m[1]), s: +m[2], b: +m[3] }], b, false);
-  } else if (b.dataset.imgp && (m = b.dataset.imgp.match(/^(l\d)s(\d)b(\d)$/))) {
-    shareOrSavePng([{ L: LINES.find(x => x.id === m[1]), s: +m[2], b: +m[3] }], b, true);
+    shareOrSavePng([{ L: LINES.find(x => x.id === m[1]), s: +m[2], b: +m[3] }], b);
   } else if (b.dataset.imgg && (m = b.dataset.imgg.match(/^s(\d)b(\d)$/))) {
-    shareOrSavePng(LINES.map(L => ({ L, s: +m[1], b: +m[2] })), b, false);
-  } else if (b.dataset.imgs && (m = b.dataset.imgs.match(/^s(\d)b(\d)$/))) {
-    shareOrSavePng(LINES.map(L => ({ L, s: +m[1], b: +m[2] })), b, true);
+    shareOrSavePng(LINES.map(L => ({ L, s: +m[1], b: +m[2] })), b);
+  } else if (b.dataset.sel && (m = b.dataset.sel.match(/^s(\d)b(\d)$/))) {
+    openShareSel(+m[1], +m[2]);
   }
 }
 
@@ -2955,8 +2984,18 @@ function renderSheet1Canvas(items) {
   const fw = [200, 125, 70, 60, 86], pw = 78, av = 116, rh = 34;
   const zoomSel = $('.isz');
   const sc = 2 * ((zoomSel ? +zoomSel.value : 100) || 100) / 100;
-  const wd = it => fw.reduce((a, c) => a + c, 0) + soapsForImage(it.L, it.s, it.b).length * pw + av;
-  const W = Math.max(...items.map(wd));
+
+  /* One grid for every block (Aly, 2026-12-15): Product Name, Batch No., M/C,
+     FFA, FAL and Avrg keep the same width in every stacked line, and the
+     weight columns of each line spread over the same middle width. So Avrg
+     sits under Avrg and M/C under M/C even when the lines carry a different
+     number of soaps (Line 2 has 10, Line 3 has 6) and no column is left empty
+     at the end of a short line. */
+  const counts = items.map(it => soapsForImage(it.L, it.s, it.b).length);
+  const nMax = Math.max(1, ...counts);
+  const wW = nMax * pw;
+  const wX = fw.reduce((a, c) => a + c, 0);
+  const W = wX + wW + av;
   const H = items.length * 3 * rh;
   const cv = document.createElement('canvas');
   cv.width = (W + 2) * sc;
@@ -2992,26 +3031,26 @@ function renderSheet1Canvas(items) {
     /* only the soaps that are registered are drawn - each one keeps its own
        number (if the soap 1 is not registered, it is not drawn at all) */
     const on = soapsForImage(L, it.s, it.b), n = on.length, y = idx * 3 * rh;
+    /* the middle width is shared, the cells of this line split it evenly */
+    const step = wW / (n || 1);
+
     let x = 0;
     ['Product Name', 'Batch No.', 'M/C', 'FFA', 'FAL'].forEach((t, i) => {
       drawCell(x, y, fw[i], t, { b: 1 });
       x += fw[i];
     });
-    if (n) drawCell(x, y, n * pw, `NET Weight  ${L.gm} GM`, { b: 1 });
-    x += n * pw;
-    drawCell(x, y, av, 'Avrg', { b: 1 });
+    drawCell(wX, y, wW, `NET Weight  ${L.gm} GM`, { b: 1 });
+    drawCell(wX + wW, y, av, 'Avrg', { b: 1 });
 
     x = 0;
     ['Line ' + L.id.slice(1), '', '(14-16)', '', '0.05 Max'].forEach((t, i) => {
       drawCell(x, y + rh, fw[i], t, { fill: L.hc, b: 1 });
       x += fw[i];
     });
-    on.forEach(j => {
-      drawCell(x, y + rh, pw, j + 1, { fill: L.hc, b: 1 });
-      x += pw;
-    });
+    if (n) on.forEach((j, k) => drawCell(wX + k * step, y + rh, step, j + 1, { fill: L.hc, b: 1 }));
+    else drawCell(wX, y + rh, wW, '', { fill: L.hc, b: 1 });
     const lo = getVal(`amin${it.s}${L.id}`), hi = getVal(`amax${it.s}${L.id}`);
-    drawCell(x, y + rh, av, (lo && hi) ? `${lo}-${hi}` : '', { fill: L.hc, b: 1 });
+    drawCell(wX + wW, y + rh, av, (lo && hi) ? `${lo}-${hi}` : '', { fill: L.hc, b: 1 });
 
     x = 0;
     const rawWs = on.map(j => getVal(`${p}_c${j}`).trim());
@@ -3033,26 +3072,28 @@ function renderSheet1Canvas(items) {
       drawCell(x, y + 2 * rh, fw[i], t, { fit: i === 0 });
       x += fw[i];
     });
-    ws.forEach(t => {
-      drawCell(x, y + 2 * rh, pw, t);
-      x += pw;
-    });
+    if (n) ws.forEach((t, k) => drawCell(wX + k * step, y + 2 * rh, step, t));
+    else drawCell(wX, y + 2 * rh, wW, '');
     const avgStr = validWs.length ? (validWs.reduce((a, c) => a + c, 0) / validWs.length).toFixed(2) : '';
-    drawCell(x, y + 2 * rh, av, avgStr, { b: 1 });
+    drawCell(wX + wW, y + 2 * rh, av, avgStr, { b: 1 });
   });
   return cv;
 }
 
-async function shareOrSavePng(items, btn, downloadOnly) {
+async function shareOrSavePng(items, btn) {
+  if (!items || !items.length) return;
   const cv = renderSheet1Canvas(items);
   const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
   if (!blob) return;
   const lt = items[0].L.title.split(' - ');
   const ln = (lt[1] || lt[0]).replace(/[^A-Za-z0-9]/g, '');
   const sn = SN[items[0].s] || items[0].s;
-  const fileName = (items.length > 1 ? `Sheet1_All3_Shift${sn}_b${items[0].b}` : `${ln}_Shift${sn}_b${items[0].b}`) + '.png';
+  /* all 3 keeps its old name; a picked set says which lines it holds */
+  const tag = items.map(it => 'L' + it.L.id.slice(1)).join('');
+  const base = items.length === 3 ? 'Sheet1_All3' : (items.length > 1 ? 'Sheet1_' + tag : ln);
+  const fileName = `${base}_Shift${sn}_b${items[0].b}.png`;
 
-  if (!downloadOnly && navigator.share && navigator.canShare) {
+  if (navigator.share && navigator.canShare) {
     try {
       const file = new File([blob], fileName, { type: 'image/png' });
       if (navigator.canShare({ files: [file] })) {
@@ -3077,6 +3118,67 @@ async function shareOrSavePng(items, btn, downloadOnly) {
     setTimeout(() => { btn.textContent = orig; }, 1400);
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Share selections: tick the lines that go into ONE stacked PNG.
+   A line with no recorded weight in this batch is not offered at all, so the
+   image never carries an empty block (Aly, 2026-12-15).
+   --------------------------------------------------------------------------- */
+let SHARE_SEL = null;
+const sselEsc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const lineHasImageData = (L, s, b) => soapsForImage(L, s, b).length > 0;
+
+function shareSelChecked() {
+  return $$('#shareSelBody input[data-ss]').filter(x => x.checked).map(x => x.dataset.ss);
+}
+function shareSelSyncGo() {
+  const go = gi('shareSelGo');
+  if (!go) return;
+  const n = shareSelChecked().length;
+  go.textContent = n ? `📤 Share ${n} line${n > 1 ? 's' : ''}` : '📤 Share';
+  go.disabled = n === 0;
+}
+function openShareSel(s, b) {
+  const rows = LINES.map(L => ({ L, n: soapsForImage(L, s, b).length }));
+  const live = rows.filter(r => r.n > 0);
+  SHARE_SEL = { s, b };
+  gi('shareSelTitle').textContent = `📤 Share selections — Shift ${SN[s]} · Batch ${b}`;
+  gi('shareSelBody').innerHTML =
+    `<p class="ssel-sub">اختار الخطوط اللي هتطلع في صورة واحدة مجمّعة.` +
+    (live.length ? '' : ' مفيش خط مسجل فيه أوزان في الدفعة دي.') + `</p>` +
+    rows.map(r => r.n > 0
+      ? `<label class="ssel-row"><input type="checkbox" data-ss="${r.L.id}" checked>
+           <span><b>Line ${r.L.id.slice(1)}</b> · ${sselEsc(getVal(pid(r.L, s, b) + '_p').trim() || r.L.p)} · ${r.n} weights</span></label>`
+      : `<label class="ssel-row off"><input type="checkbox" disabled>
+           <span><b>Line ${r.L.id.slice(1)}</b> — مفيش أوزان مسجلة، مش هتتحط في الصورة</span></label>`
+    ).join('');
+  shareSelSyncGo();
+  gi('shareSelModal').hidden = false;
+}
+function closeShareSel() {
+  const m = gi('shareSelModal');
+  if (m) m.hidden = true;
+  SHARE_SEL = null;
+}
+function shareSelGo() {
+  if (!SHARE_SEL) return;
+  const ids = shareSelChecked();
+  if (!ids.length) return;
+  const s = SHARE_SEL.s, b = SHARE_SEL.b;
+  const items = LINES.filter(L => ids.indexOf(L.id) >= 0 && lineHasImageData(L, s, b))
+    .map(L => ({ L, s, b }));
+  closeShareSel();
+  if (items.length) shareOrSavePng(items, null);
+}
+gi('shareSelClose').addEventListener('click', closeShareSel);
+gi('shareSelCancel').addEventListener('click', closeShareSel);
+gi('shareSelGo').addEventListener('click', shareSelGo);
+gi('shareSelBody').addEventListener('change', ev => {
+  if (ev.target && ev.target.dataset && ev.target.dataset.ss) shareSelSyncGo();
+});
+gi('shareSelModal').addEventListener('click', ev => {
+  if (ev.target === gi('shareSelModal')) closeShareSel();
+});
 
 /* ============================================================================
    9. NATIVE .XLSX BUILDER (OOXML ZIP — NO EXTERNAL LIBRARIES NEEDED)
