@@ -897,6 +897,21 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   </div>
 </div>
 
+<!-- WRITE-LINES MODAL: tick which lines go into the Excel workbook -->
+<div id="xlSelModal" class="modal-backdrop" hidden>
+  <div class="modal-box">
+    <div class="modal-head">
+      <span id="xlSelTitle">📊 Lines to write</span>
+      <button id="xlSelClose" type="button">&times;</button>
+    </div>
+    <div id="xlSelBody"></div>
+    <div class="bar" style="justify-content:flex-end">
+      <button id="xlSelCancel" type="button">Cancel</button>
+      <button id="xlSelGo" class="p" type="button">✔ Use these lines</button>
+    </div>
+  </div>
+</div>
+
 <script>
 /* ============================================================================
    1. CORE CONFIGURATION & PRODUCT SPECIFICATIONS
@@ -1378,6 +1393,7 @@ function buildAllDOM() {
               <option value="l1">Line 1</option>
               <option value="l2">Line 2</option>
               <option value="l3">Line 3</option>
+              <option value="sel">Choose lines…</option>
             </select>
           </label>
         </div>
@@ -3522,9 +3538,96 @@ function xlRowsFor(L, s) {
     .map(tr => Array.from(tr.cells).map(c => String(c.textContent || '').trim()))
     .filter(t => t.slice(4).some(v => v !== ''));     /* skip a row with no reading */
 }
+/* Which lines go into the workbook: "All 3 lines", one line, or the lines he
+   ticks in the picker — the same idea as Share selections (Aly, 2026-12-16).
+   The ticks live in this tab only: nothing is saved to the app's data and
+   nothing goes to the cloud document. */
+const XL_SEL = {};                 /* shift -> [line ids] */
+let XL_SEL_OPEN = null;
+
+function xlSelChecked() {
+  return $$('#xlSelBody input[data-xs]').filter(x => x.checked).map(x => x.dataset.xs);
+}
+function xlSelSyncGo() {
+  const go = gi('xlSelGo');
+  if (!go) return;
+  const n = xlSelChecked().length;
+  go.textContent = n ? '✔ Use ' + n + ' line' + (n > 1 ? 's' : '') : '✔ Use these lines';
+  go.disabled = n === 0;
+}
+/* the dropdown shows the choice back to him: "Lines 2 + 3" */
+function xlSelLabel(s) {
+  const sel = gi('xl-lines-s' + s);
+  const opt = sel && sel.querySelector('option[value="sel"]');
+  if (!opt) return;
+  const ids = XL_SEL[s] || [];
+  opt.textContent = ids.length ? 'Lines ' + ids.map(id => id.slice(1)).join(' + ') : 'Choose lines…';
+}
+function openXlSel(s, prev) {
+  XL_SEL_OPEN = { s: s, prev: prev || 'all' };
+  const rows = LINES.map(L => ({ L: L, n: xlRowsFor(L, s).length }));
+  const had = XL_SEL[s] || [];
+  gi('xlSelTitle').textContent = '📊 Lines to write — Shift ' + SN[s];
+  gi('xlSelBody').innerHTML =
+    '<p class="ssel-sub">اختار الخطوط اللي هتتكتب في ملف الإكسل. الخط اللي مفيش فيه بيانات في الوردية دي مش هيتكتب.</p>' +
+    rows.map(r => r.n > 0
+      ? '<label class="ssel-row"><input type="checkbox" data-xs="' + r.L.id + '"' +
+        ((had.length ? had.indexOf(r.L.id) >= 0 : true) ? ' checked' : '') + '>' +
+        '<span><b>' + xlEsc(r.L.title) + '</b> · ' + r.n + ' row(s)</span></label>'
+      : '<label class="ssel-row off"><input type="checkbox" disabled>' +
+        '<span><b>' + xlEsc(r.L.title) + '</b> — مفيش بيانات في الوردية دي، مش هيتكتب</span></label>'
+    ).join('');
+  xlSelSyncGo();
+  gi('xlSelModal').hidden = false;
+}
+function closeXlSel(revert) {
+  const m = gi('xlSelModal');
+  if (m) m.hidden = true;
+  const o = XL_SEL_OPEN;
+  XL_SEL_OPEN = null;
+  if (revert && o) {                        /* Cancel: put the old choice back */
+    const sel = gi('xl-lines-s' + o.s);
+    if (sel) sel.value = o.prev;
+    xlSelLabel(o.s);
+  }
+}
+function xlSelApply() {
+  const o = XL_SEL_OPEN;
+  const ids = xlSelChecked();
+  if (!o || !ids.length) return;
+  XL_SEL[o.s] = LINES.filter(L => ids.indexOf(L.id) >= 0).map(L => L.id);
+  const sel = gi('xl-lines-s' + o.s);
+  if (sel) sel.value = 'sel';
+  xlSelLabel(o.s);
+  closeXlSel(false);
+  xlPlan(o.s);
+}
+gi('xlSelClose').addEventListener('click', () => closeXlSel(true));
+gi('xlSelCancel').addEventListener('click', () => closeXlSel(true));
+gi('xlSelGo').addEventListener('click', xlSelApply);
+gi('xlSelBody').addEventListener('change', ev => {
+  if (ev.target && ev.target.dataset && ev.target.dataset.xs) xlSelSyncGo();
+});
+gi('xlSelModal').addEventListener('click', ev => {
+  if (ev.target === gi('xlSelModal')) closeXlSel(true);
+});
+/* "Choose lines…" opens the picker; any other choice only refreshes the plan */
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  if (!t || !t.id || t.id.indexOf('xl-lines-s') !== 0) return;
+  const s = +t.id.slice(-1);
+  if (t.value === 'sel') openXlSel(s, (XL_SEL[s] && XL_SEL[s].length) ? 'sel' : 'all');
+  else xlPlan(s);
+});
+
 function xlChosenLines(s) {
   const sel = gi('xl-lines-s' + s);
   const v = sel ? sel.value : 'all';
+  if (v === 'sel') {
+    const ids = XL_SEL[s] || [];
+    const picked = LINES.filter(L => ids.indexOf(L.id) >= 0);
+    return picked.length ? picked : LINES;        /* never an empty write */
+  }
   return LINES.filter(L => v === 'all' || L.id === v);
 }
 /* Excel serials (1900 system) — built with UTC so the clock of the PC

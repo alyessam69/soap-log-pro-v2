@@ -11,7 +11,10 @@ The shift rows can be written **straight into the original workbook**
 1. Open the shift you are logging (Shift A / B / C) and fill the tables as usual.
 2. Press **📥 Open my file & write into it** in the *8-Hour Data Tables* block.
    (Or **📂 Open my Excel file** first, check the plan, then **✍️ Write into the file**.)
-3. Pick which lines to write: *All 3 lines* / *Line 1* / *Line 2* / *Line 3*.
+3. Pick which lines to write: *All 3 lines*, one line (*Line 1* / *Line 2* / *Line 3*), or
+   **Choose lines…** to tick exactly the lines you need — e.g. lines 2 and 3 only, or just the
+   lines that are running. The dropdown then shows the choice (*Lines 2 + 3*), and a line with
+   no data in that shift is skipped, never written as empty rows.
 
 Every line lands on **the first free row of its own sheet** — the last row that has data
 plus one, never a hole in the middle of the sheet:
