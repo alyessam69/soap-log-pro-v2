@@ -3567,7 +3567,7 @@ function openXlSel(s, prev) {
   XL_SEL_OPEN = { s: s, prev: prev || 'all' };
   const rows = LINES.map(L => ({ L: L, n: xlRowsFor(L, s).length }));
   const had = XL_SEL[s] || [];
-  gi('xlSelTitle').textContent = '📊 Lines to write — Shift ' + SN[s];
+  gi('xlSelTitle').textContent = '📊 Lines to write — Shift ' + SN[s] + ' (' + SHIFTS[s - 1][1] + ')';
   gi('xlSelBody').innerHTML =
     '<p class="ssel-sub">اختار الخطوط اللي هتتكتب في ملف الإكسل. الخط اللي مفيش فيه بيانات في الوردية دي مش هيتكتب.</p>' +
     rows.map(r => r.n > 0
