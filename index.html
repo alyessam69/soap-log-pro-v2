@@ -809,7 +809,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2">PRO v2.8</span>
+    <span class="badge-v2">PRO v2.9</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -1702,6 +1702,22 @@ function recalcTableRow(tr, L, s) {
   }
 }
 
+/* the hours the line was stopped in are taken out of the table: the row keeps
+   its readings underneath, so the hour comes back exactly as it was when it is
+   unticked. One place for the whole shift table (its 8 rows are shared by the
+   three batches). */
+function applyStopRows(L, s) {
+  const tb = gi(L.id + '_b' + s);
+  if (!tb) return;
+  const list = stoppedHours(L, s);
+  for (let r = 0; r < 8; r++) {
+    const row = tb.rows[r];
+    if (!row) continue;
+    if (list.indexOf(r) >= 0) { row.dataset.stop = '1'; row.style.display = 'none'; }
+    else { delete row.dataset.stop; row.style.display = ''; }
+  }
+}
+
 /* Render or update the 8-hour Data Table for Line L, Shift s, Batch b (rows a..z-1)
    directly from Sheet1 values! */
 function renderBatchRows(L, s, b) {
@@ -1827,13 +1843,7 @@ function renderBatchRows(L, s, b) {
   /* an hour the line was stopped in leaves the table - and with it the Copy,
      the Excel export and the Write into Excel. The readings of that hour stay
      stored underneath, so unticking the hour shows them again unchanged. */
-  const stopList = stoppedHours(L, s);
-  for (let r = a; r < z; r++) {
-    const row = tb.rows[r];
-    if (!row) continue;
-    if (stopList.indexOf(r) >= 0) { row.dataset.stop = '1'; row.style.display = 'none'; }
-    else { delete row.dataset.stop; row.style.display = ''; }
-  }
+  applyStopRows(L, s);
 
   /* the soaps that are not registered do not show in the table */
   applySoapColumns(L, s);
@@ -2143,13 +2153,30 @@ async function deriveAesKey(saltB64) {
   );
 }
 
+/* A cloud request must never sit forever: on a weak line (the factory at
+   night) a fetch can stay open for minutes, and while it stays open the sync
+   is "busy" - every later save is dropped and the app looks stuck on
+   "Pending sync". After 15s the request gives up and the next save tries
+   again (Aly, 2026-12-17). */
+const CLOUD_TIMEOUT_MS = 15000;
+async function cloudFetch(url, opts) {
+  if (typeof AbortController === 'undefined') return fetch(url, opts);
+  const ctl = new AbortController();
+  const timer = setTimeout(() => { try { ctl.abort(); } catch (e) {} }, CLOUD_TIMEOUT_MS);
+  try {
+    return await fetch(url, Object.assign({}, opts, { signal: ctl.signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function readCloudDoc() {
   const url = (SYNC.code || DEFAULT_CLOUD_URL || '').trim();
   if (!url) throw new Error('No sync code on this device');
   /* ask for the document ETag: the write can then say "only if nobody else
      changed it since I read it", so two devices cannot silently overwrite
      each other */
-  const res = await fetch(url, { cache: 'no-store', headers: { 'X-Firebase-ETag': 'true' } });
+  const res = await cloudFetch(url, { cache: 'no-store', headers: { 'X-Firebase-ETag': 'true' } });
   const etag = res.headers && res.headers.get ? res.headers.get('ETag') : null;
   if (res.status === 404) return { doc: null, etag };
   if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -2278,7 +2305,7 @@ async function writeCloudDoc(plainObj, etag) {
   const envelope = { v: 2, sv: 2, plain: JSON.stringify(plainObj) };
   const headers = { 'Content-Type': 'application/json' };
   if (etag) headers['if-match'] = etag;
-  const res = await fetch(url, {
+  const res = await cloudFetch(url, {
     method: 'PUT',
     headers,
     body: JSON.stringify(envelope)
@@ -2915,7 +2942,7 @@ async function runDiagnostics() {
   box.className = 'msg ok';
   box.textContent = 'Checking Cloud connection and state...';
   const lines = [];
-  lines.push('=== Soap Bar Daily Log Pro v2.8 Diagnostics ===');
+  lines.push('=== Soap Bar Daily Log Pro v2.9 Diagnostics ===');
   lines.push('Cloud URL: ' + (SYNC.code || DEFAULT_CLOUD_URL));
   lines.push('Sync Status: ' + SYNC.state + ' | Highest Timestamp: ' + STATE.maxTs);
   lines.push('');
@@ -2978,10 +3005,19 @@ function stoppedHours(L, s) {
   return (getVal(stopKey(L, s)) || '')
     .split(',').filter(x => x !== '').map(Number).filter(r => r >= 0 && r < 8);
 }
+/* A tap redraws only what the tap changed: the three batch tables of this
+   line in this shift and the hour buttons. refreshAllViews() would redraw all
+   27 tables (3 shifts x 3 lines x 3 batches) for every tap, and on the phone
+   that is the delay that made the hour feel stuck (Aly, 2026-12-17). */
+function redrawStoppedHours(L, s) {
+  applyStopRows(L, s);          /* the rows of this line in this shift, nothing else */
+  refreshStopBoxes();           /* the hour buttons and the note under the box */
+  if (typeof xlBook !== 'undefined' && xlBook) xlPlan(s);   /* the open workbook preview shows the stopped hours */
+}
 function setStoppedHours(L, s, list) {
   const clean = Array.from(new Set(list)).filter(r => r >= 0 && r < 8).sort((a, b) => a - b);
   setSingleKey(stopKey(L, s), clean.join(','), nextEditTimestamp());
-  refreshAllViews();
+  redrawStoppedHours(L, s);
   saveLocalState();
   scheduleCloudPush();
 }
@@ -3004,7 +3040,9 @@ function toggleStopAll(L, s) {
 function clearStops(s) {
   const ts = nextEditTimestamp();
   LINES.forEach(L => setSingleKey(stopKey(L, s), '', ts));
-  refreshAllViews();
+  LINES.forEach(L => applyStopRows(L, s));
+  refreshStopBoxes();
+  if (typeof xlBook !== 'undefined' && xlBook) xlPlan(s);
   saveLocalState();
   scheduleCloudPush();
   pToast('↺ All hours are running again ✓');
