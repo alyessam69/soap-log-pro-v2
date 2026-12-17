@@ -271,6 +271,36 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .xlbox .msg:empty { display: none; }
 .xlbox .msg.no { color: var(--danger); border-color: var(--danger); }
 .xlbox .n { font-size: 12px; opacity: .75; }
+/* Stopped hours (2026-12-17): the option at the top of the 8-Hour Data Tables.
+   An hour the line was stopped in leaves the table, the Copy and the Write
+   into Excel. Nothing is deleted: the readings stay stored, so unticking the
+   hour brings it back exactly as it was. */
+.stopbox {
+  border: 2px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 12px;
+  margin: 8px 0 14px;
+  background: color-mix(in srgb, var(--bg) 45%, var(--card));
+}
+.stopbox > summary { cursor: pointer; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; list-style: none; }
+.stopbox > summary::-webkit-details-marker { display: none; }
+.stopbox > summary::before { content: '▸'; color: var(--acc); font-size: 12px; }
+.stopbox[open] > summary::before { content: '▾'; }
+.stopbox > summary b { font-size: 13px; }
+.stopbox .stopstate { font-size: 12px; opacity: .8; }
+.stopbox.has-stops { border-color: var(--danger); }
+.stopbox.has-stops .stopstate { color: var(--danger); opacity: 1; font-weight: 700; }
+.stopbox .stophead .n { margin: 6px 0 6px; font-size: 12px; opacity: .8; line-height: 1.5; }
+.stoprow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 5px 0; border-top: 1px dashed var(--line); }
+.stopline { min-width: 70px; font-weight: 700; font-size: 12.5px; }
+.stophrs { display: flex; gap: 4px; flex-wrap: wrap; }
+.stoph { padding: 4px 6px; font-size: 11.5px; border-radius: 6px; min-width: 58px; }
+.stoph b { font-weight: 700; margin-right: 2px; }
+.stoph.on { background: var(--danger); border-color: var(--danger); color: #fff; text-decoration: line-through; }
+.stoph.stall { border-style: dashed; }
+.stopbox .bar { margin: 8px 0 0; }
+.stopbox .stclear { font-size: 12px; padding: 4px 10px; }
+.stopbox #stopnote { font-size: 12px; opacity: .8; }
 .bar {
   display: flex;
   gap: 8px;
@@ -779,7 +809,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2">PRO v2.7</span>
+    <span class="badge-v2">PRO v2.8</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -1376,6 +1406,7 @@ function buildAllDOM() {
       </div>
 
       <div class="gtables">
+      ${stopBoxHtml(s)}
       <h3>8-Hour Data Tables</h3>
       <div class="bar">
         <b>All 3 Lines:</b>
@@ -1793,6 +1824,17 @@ function renderBatchRows(L, s, b) {
     recalcTableRow(row, L, s);
   }
 
+  /* an hour the line was stopped in leaves the table - and with it the Copy,
+     the Excel export and the Write into Excel. The readings of that hour stay
+     stored underneath, so unticking the hour shows them again unchanged. */
+  const stopList = stoppedHours(L, s);
+  for (let r = a; r < z; r++) {
+    const row = tb.rows[r];
+    if (!row) continue;
+    if (stopList.indexOf(r) >= 0) { row.dataset.stop = '1'; row.style.display = 'none'; }
+    else { delete row.dataset.stop; row.style.display = ''; }
+  }
+
   /* the soaps that are not registered do not show in the table */
   applySoapColumns(L, s);
 
@@ -1926,6 +1968,7 @@ function refreshAllViews() {
 
     refreshActualViews();
     refreshEntryView();
+    refreshStopBoxes();
   } finally {
     STATE.updatingDOM = false;
   }
@@ -1943,7 +1986,7 @@ function initDefaultState() {
 }
 
 /* LocalStorage Persistence (separated for Line 1/2 shared vs Line 3 variant) */
-const isL3Key = id => /^l3|l3$|^seed_l3|^skip_l3/.test(id);   /* the skipped soaps follow the variant too */
+const isL3Key = id => /^l3|l3$|^seed_l3|^skip_l3|^stop_l3/.test(id);   /* the skipped soaps and the stopped hours follow the variant too */
 
 function saveLocalState() {
   const sharedV = {}, sharedFt = {}, l3V = {}, l3Ft = {};
@@ -2545,9 +2588,10 @@ function moveTableFocus(el, dr, dc) {
   const tr = el.closest('tr');
   if (!tr) return;
   const isPt = !!tr.closest('.pt');
-  const rows = isPt
+  const rows = (isPt
     ? Array.from(tr.closest('table').rows).filter(r => r.querySelectorAll('td[contenteditable], input').length)
-    : Array.from(tr.closest('section').querySelectorAll('.wrap tbody tr'));
+    : Array.from(tr.closest('section').querySelectorAll('.wrap tbody tr')))
+    .filter(r => r.style.display !== 'none');   /* a stopped hour is not in the way */
   const ri = rows.indexOf(tr);
   const rowCells = r => Array.from(r.querySelectorAll('td[contenteditable], input'));
   const cur = rowCells(tr);
@@ -2577,9 +2621,10 @@ function handleExcelPaste(ev) {
 
   const tr = el.closest('tr');
   const isPt = !!tr.closest('.pt');
-  const rows = isPt
+  const rows = (isPt
     ? Array.from(tr.closest('table').rows).filter(r => r.querySelectorAll('td[contenteditable], input').length)
-    : Array.from(tr.closest('section').querySelectorAll('.wrap tbody tr'));
+    : Array.from(tr.closest('section').querySelectorAll('.wrap tbody tr')))
+    .filter(r => r.style.display !== 'none');   /* a stopped hour is not in the way */
   const ri = rows.indexOf(tr);
   const rowCells = r => Array.from(r.querySelectorAll('td[contenteditable], input'));
   const ci = rowCells(tr).indexOf(el);
@@ -2619,6 +2664,22 @@ function handleButtonClicks(ev) {
 
   if (b.dataset.actSubmit) {
     submitActual(+b.dataset.actSubmit);
+    return;
+  }
+
+  /* the stopped-hours option at the top of the 8-Hour Data Tables */
+  if (b.dataset.stop) {
+    const L = LINES.find(x => x.id === b.dataset.stop);
+    if (L) toggleStopHour(L, +b.dataset.s, +b.dataset.r);
+    return;
+  }
+  if (b.dataset.stopall) {
+    const L = LINES.find(x => x.id === b.dataset.stopall);
+    if (L) toggleStopAll(L, +b.dataset.s);
+    return;
+  }
+  if (b.dataset.stopclear) {
+    clearStops(+b.dataset.stopclear);
     return;
   }
 
@@ -2854,7 +2915,7 @@ async function runDiagnostics() {
   box.className = 'msg ok';
   box.textContent = 'Checking Cloud connection and state...';
   const lines = [];
-  lines.push('=== Soap Bar Daily Log Pro v2.7 Diagnostics ===');
+  lines.push('=== Soap Bar Daily Log Pro v2.8 Diagnostics ===');
   lines.push('Cloud URL: ' + (SYNC.code || DEFAULT_CLOUD_URL));
   lines.push('Sync Status: ' + SYNC.state + ' | Highest Timestamp: ' + STATE.maxTs);
   lines.push('');
@@ -2904,6 +2965,97 @@ async function copyTextToClipboard(text, btn) {
    One key per line+shift+batch (the list of the numbers of the soaps). */
 function skippedSoaps(p) {
   return (getVal('skip_' + p) || '').split(',').filter(x => x !== '').map(Number);
+}
+
+/* Hours where a line was not running (Aly, 2026-12-17). He ticks the hour at
+   the top of the 8-Hour Data Tables, and that hour leaves the table together
+   with its data: out of the Copy for Excel and out of the Write into Excel.
+   NOTHING is deleted - the readings stay in the app and in the cloud - so
+   unticking the hour brings it back exactly as it was. Default: no key at all,
+   which means every hour of the shift is running. */
+function stopKey(L, s) { return 'stop_' + L.id + 's' + s; }
+function stoppedHours(L, s) {
+  return (getVal(stopKey(L, s)) || '')
+    .split(',').filter(x => x !== '').map(Number).filter(r => r >= 0 && r < 8);
+}
+function setStoppedHours(L, s, list) {
+  const clean = Array.from(new Set(list)).filter(r => r >= 0 && r < 8).sort((a, b) => a - b);
+  setSingleKey(stopKey(L, s), clean.join(','), nextEditTimestamp());
+  refreshAllViews();
+  saveLocalState();
+  scheduleCloudPush();
+}
+function toggleStopHour(L, s, r) {
+  const list = stoppedHours(L, s), i = list.indexOf(r), hr = hrs(SHIFTS[s - 1][2])[r];
+  if (i >= 0) list.splice(i, 1); else list.push(r);
+  setStoppedHours(L, s, list);
+  pToast(list.indexOf(r) >= 0
+    ? '⏸ ' + hr + ' - ' + L.title.split(' - ')[0] + ' stopped: the hour is out of the tables and the Excel copy'
+    : '▶ ' + hr + ' - ' + L.title.split(' - ')[0] + ' is back in the tables');
+}
+function toggleStopAll(L, s) {
+  const list = stoppedHours(L, s);
+  const all = [0, 1, 2, 3, 4, 5, 6, 7];
+  setStoppedHours(L, s, list.length === 8 ? [] : all);
+  pToast(list.length === 8
+    ? '▶ ' + L.title.split(' - ')[0] + ': every hour is back'
+    : '⏸ ' + L.title.split(' - ')[0] + ': the whole shift is marked stopped');
+}
+function clearStops(s) {
+  const ts = nextEditTimestamp();
+  LINES.forEach(L => setSingleKey(stopKey(L, s), '', ts));
+  refreshAllViews();
+  saveLocalState();
+  scheduleCloudPush();
+  pToast('↺ All hours are running again ✓');
+}
+/* the box at the top of the 8-Hour Data Tables: one row of hour buttons per line */
+function stopBoxHtml(s) {
+  const H = hrs(SHIFTS[s - 1][2]);
+  return `<details class="stopbox" id="stopbox-${s}">
+    <summary>
+      <b>⏸ Hours the line was stopped · الساعات اللي الخط وقف فيها</b>
+      <span class="stopstate" id="stopnote-${s}"></span>
+    </summary>
+    <p class="n" dir="rtl" style="text-align:right">الافتراضي: كل الساعات شغالة طول الشيفت. دوس على الساعة اللي الخط وقف فيها، والصف بتاعها وكل داتاه هيختفوا من الجدول، من Copy للاكسيل، ومن Write into Excel. مفيش داتا بتتمسح — دوس تاني على نفس الساعة وهي راجعة زي ما كانت.</p>
+    ${LINES.map(L => `
+      <div class="stoprow">
+        <span class="stopline">${L.title.split(' - ')[0]}</span>
+        <div class="stophrs">
+          ${H.map((h, i) => `<button type="button" class="stoph" data-stop="${L.id}" data-s="${s}" data-r="${i}"><b>${i + 1}</b> ${h}</button>`).join('')}
+          <button type="button" class="stoph stall" data-stopall="${L.id}" data-s="${s}">الخط كله</button>
+        </div>
+      </div>`).join('')}
+    <div class="bar">
+      <button type="button" class="stclear" data-stopclear="${s}">↺ كل الساعات شغالة (رجّع الكل)</button>
+    </div>
+  </details>`;
+}
+/* the hour buttons show the state back to him: red = that hour is out of the tables */
+function refreshStopBoxes() {
+  $$('button.stoph[data-stop]').forEach(b => {
+    const L = LINES.find(x => x.id === b.dataset.stop);
+    if (!L) return;
+    const on = stoppedHours(L, +b.dataset.s).indexOf(+b.dataset.r) >= 0;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  $$('button.stoph[data-stopall]').forEach(b => {
+    const L = LINES.find(x => x.id === b.dataset.stopall);
+    if (!L) return;
+    b.classList.toggle('on', stoppedHours(L, +b.dataset.s).length === 8);
+  });
+  SHIFTS.forEach(([s]) => {
+    const n = gi('stopnote-' + s), box = gi('stopbox-' + s);
+    if (!n) return;
+    const H = hrs(SHIFTS[s - 1][2]), parts = [];
+    LINES.forEach(L => {
+      const list = stoppedHours(L, s);
+      if (list.length) parts.push(L.title.split(' - ')[0] + ': ' + list.map(r => H[r]).join(', '));
+    });
+    n.textContent = parts.length ? '⏸ ' + parts.join(' | ') : 'كل الساعات شغالة ✓';
+    if (box) box.classList.toggle('has-stops', parts.length > 0);
+  });
 }
 /* the soaps that are really on this line: the ones that have a weight.
    The empty ones do NOT show - not in the tables and not in the image (the
@@ -2980,9 +3132,11 @@ function buildTsv(L, s) {
   /* the copy keeps EVERY column - even the empty one: the rows are pasted
      into the sheet of the factory and the columns must stay in their place */
   /* column 0 is the date: it leaves as YYYY-MM-DD (see xlIsoDate) */
-  return Array.from(tb.rows).map(tr =>
-    Array.from(tr.cells).map((c, j) => (j === 0 ? xlIsoDate(c.textContent) : c.textContent.trim())).join('\t')
-  ).join('\n');
+  return Array.from(tb.rows)
+    .filter(tr => tr.dataset.stop !== '1')     /* an hour the line was stopped in is not copied */
+    .map(tr =>
+      Array.from(tr.cells).map((c, j) => (j === 0 ? xlIsoDate(c.textContent) : c.textContent.trim())).join('\t')
+    ).join('\n');
 }
 
 /* ============================================================================
@@ -3261,8 +3415,14 @@ function xesc(s) {
   return String(s == null ? '' : s)
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+/* how many rows of the table really go out (a stopped hour takes none) */
+function xlsRowCount(L, s) {
+  const tb = gi(`${L.id}_b${s}`);
+  return tb ? Array.from(tb.rows).filter(tr => tr.dataset.stop !== '1').length : 0;
+}
 function xlsTblHtml(L, s, row0, nMax, withHead) {
-  const rows = Array.from(gi(`${L.id}_b${s}`).rows), n = L.n, lw = String.fromCharCode(76 + n);
+  /* the hours where the line was stopped are left out of the export */
+  const rows = Array.from(gi(`${L.id}_b${s}`).rows).filter(tr => tr.dataset.stop !== '1'), n = L.n, lw = String.fromCharCode(76 + n);
   const B = 'border:1px solid #000;text-align:center;font:10pt Calibri;';
   const bl = 'background:#9CC3EE;font-weight:bold;';
   const c = (v, st, x) => `<td style="${B}${st || ''}"${x || ''}>${v}</td>`;
@@ -3403,7 +3563,7 @@ function exportAllThreeXlsx(s, btn) {
   const nMax = Math.max(...LINES.map(L => L.n));
   let h = '', row = 1;
   LINES.forEach((L, idx) => {
-    const cnt = gi(`${L.id}_b${s}`).rows.length;
+    const cnt = xlsRowCount(L, s);          /* a stopped hour takes no row */
     h += xlsTblHtml(L, s, row + (idx ? 0 : 2), nMax, idx === 0);
     row += cnt + (idx ? 0 : 2);
     if (idx < LINES.length - 1) {
@@ -3535,6 +3695,7 @@ function xlRowsFor(L, s) {
   const tb = gi(L.id + '_b' + s);
   if (!tb) return [];
   return Array.from(tb.rows)
+    .filter(tr => tr.dataset.stop !== '1')            /* a stopped hour is not written */
     .map(tr => Array.from(tr.cells).map(c => String(c.textContent || '').trim()))
     .filter(t => t.slice(4).some(v => v !== ''));     /* skip a row with no reading */
 }
@@ -3790,7 +3951,9 @@ function xlPlan(s) {
     if (!h) { html += '⚠ "' + xlEsc(ws.name) + '" has different columns — ' + xlEsc(L.title) + ' skipped<br>'; return; }
     const r0 = xlNextRow(ws, h);
     const rows = xlRowsFor(L, s);
+    const nStop = stoppedHours(L, s).length;
     html += '📥 ' + xlEsc(L.title) + ' → <b>' + xlEsc(ws.name) + '</b> · row ' + r0 + (rows.length ? '–' + (r0 + rows.length - 1) : '') + ' (' + rows.length + ' row(s))' +
+      (nStop ? ' · ⏸ ' + nStop + ' stopped hour(s) left out' : '') +
       (hit.how === 'structure' ? ' <span style="opacity:.75">(the sheet was renamed — matched by its columns)</span>' : '') +
       (hit.how === 'manual' ? ' <span style="opacity:.75">(your choice)</span>' : '') + '<br>';
     if (rows.length) html += '<span style="opacity:.75">' + xlEsc(rows[0].slice(0, 11).join(' · ')) + '</span><br>';
