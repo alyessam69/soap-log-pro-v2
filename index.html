@@ -3012,7 +3012,9 @@ function stoppedHours(L, s) {
 function redrawStoppedHours(L, s) {
   applyStopRows(L, s);          /* the rows of this line in this shift, nothing else */
   refreshStopBoxes();           /* the hour buttons and the note under the box */
-  if (typeof xlBook !== 'undefined' && xlBook) xlPlan(s);   /* the open workbook preview shows the stopped hours */
+  /* the open workbook preview shows the stopped hours - a problem there must
+     never stop the save */
+  if (typeof xlBook !== 'undefined' && xlBook) { try { xlPlan(s); } catch (e) {} }
 }
 function setStoppedHours(L, s, list) {
   const clean = Array.from(new Set(list)).filter(r => r >= 0 && r < 8).sort((a, b) => a - b);
@@ -3042,7 +3044,7 @@ function clearStops(s) {
   LINES.forEach(L => setSingleKey(stopKey(L, s), '', ts));
   LINES.forEach(L => applyStopRows(L, s));
   refreshStopBoxes();
-  if (typeof xlBook !== 'undefined' && xlBook) xlPlan(s);
+  if (typeof xlBook !== 'undefined' && xlBook) { try { xlPlan(s); } catch (e) {} }
   saveLocalState();
   scheduleCloudPush();
   pToast('↺ All hours are running again ✓');
