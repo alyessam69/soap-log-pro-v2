@@ -619,7 +619,7 @@ td.fa-cell {
   white-space: nowrap;
 }
 #syncSt.ok { border-color: var(--ok); color: var(--ok); }
-#syncSt.busy { border-color: var(--warn-line); color: var(--warn-line); }
+#syncSt.busy { border-color: var(--line); color: #4b6b7a; }
 #syncSt.err { border-color: var(--danger); color: var(--danger); }
 
 .modal-backdrop {
@@ -809,7 +809,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2">PRO v2.9</span>
+    <span class="badge-v2">PRO v3.0</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -2079,6 +2079,7 @@ const SYNC = {
   pin: sRead('sync_pin', '') || '',
   salt: sRead('sync_salt', ''),
   last: 0,
+  nextPull: 0,
   state: 'ok',
   busy: false,
   pendingPush: false
@@ -2116,7 +2117,7 @@ function setSyncStatus(state, msg) {
     const hm = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
     el.textContent = `🟢 Synced ${hm}`;
   } else if (state === 'busy') {
-    el.textContent = msg || '🟡 Syncing...';
+    el.textContent = msg || '💾 Saved · syncing…';
   } else {
     el.textContent = msg || '🔴 Sync Error';
   }
@@ -2350,7 +2351,8 @@ async function syncNow(opts = {}) {
     return;
   }
   SYNC.busy = true;
-  setSyncStatus('busy', opts.pushOnly ? '🟡 Pushing...' : '🟡 Syncing...');
+  const t0 = Date.now();
+  setSyncStatus('busy', opts.pushOnly ? '💾 Saved · pushing…' : '💾 Saved · syncing…');
   try {
     let round = await readCloudDoc();
     if (round.legacyEncrypted) { SYNC.pin = ''; syncPersistMeta(); }
@@ -2386,12 +2388,15 @@ async function syncNow(opts = {}) {
     }
   } catch (err) {
     /* a wrong or unreachable address simply means no sync - no error noise */
-    setSyncStatus('off', 'Sync paused');
+    setSyncStatus('off', '💾 Saved on this device · sync paused');
     if (opts.toast) {
       pToast('Sync failed: ' + (err && err.message ? err.message : err), false);
       beep(false);
     }
   } finally {
+    /* a slow or dead line must not keep the pill working all shift: after a
+       round that took more than 5 s, wait 2 minutes before pulling again */
+    SYNC.nextPull = Date.now() + (Date.now() - t0 > 5000 ? 120000 : 25000);
     SYNC.busy = false;
     if (SYNC.pendingPush) {
       SYNC.pendingPush = false;
@@ -2404,7 +2409,9 @@ let pushTimer = null;
 function scheduleCloudPush(delay = 900) {
   if (gi('auto') && !gi('auto').checked) return;
   clearTimeout(pushTimer);
-  setSyncStatus('busy', '🟡 Pending sync...');
+  /* the reading is already on this device: the pill must never show a
+     warning colour while a weak line takes its time, or the app looks stuck */
+  setSyncStatus('busy', '💾 Saved on this device');
   pushTimer = setTimeout(() => {
     syncNow();
   }, delay);
@@ -4162,8 +4169,8 @@ async function xlWrite(s) {
 
   syncNow();
   setInterval(() => {
-    if (!document.hidden && !SYNC.busy) syncNow({ pullOnly: true });
-  }, 25000);
+    if (!document.hidden && !SYNC.busy && Date.now() >= (SYNC.nextPull || 0)) syncNow({ pullOnly: true });
+  }, 15000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       applyAutoDates();          /* keep the shift dates on the right day */
