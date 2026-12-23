@@ -185,6 +185,15 @@
     <p class="foot">Copy gives one tab separated block, values only, ready to paste under the last row of that sheet. Daily Av% is the average Variance % of the same day and shift, on the first row of the group.</p>
   </section>
 
+  <section id="dataSec">
+    <h2>Save</h2>
+    <div class="btns">
+      <button id="btnSaveAll" class="primary">Save all</button>
+      <button id="btnClearAll" class="ghost">Clear all data</button>
+    </div>
+    <p class="foot" id="saveNote">Nothing saved yet this session.</p>
+  </section>
+
   <section id="settingsSec">
     <details>
       <summary>Settings</summary>
@@ -1008,7 +1017,7 @@
     b.rotate(rad);
     b.drawImage(item.img, c.x, c.y, c.w, c.h, -c.w / 2, -c.h / 2, c.w, c.h);
 
-    var target = clamp(1600 / Math.max(cw, ch), 1, 4);
+    var target = clamp(2000 / Math.max(cw, ch), 1, 5);
     var cur = base, s = 1;
     while (s * 2 <= target + 1e-6) {
       var nx = document.createElement('canvas');
@@ -1026,7 +1035,7 @@
       fctx.drawImage(cur, 0, 0, fx.width, fx.height);
       cur = fx;
     }
-    enhance(cur, opts.contrast === undefined ? 0 : opts.contrast);
+    enhance(cur, opts.contrast === undefined ? 0.02 : opts.contrast);
     return cur;
   }
 
@@ -1849,6 +1858,10 @@
   /* ---------- wiring ---------- */
   function init() {
     loadStore();
+    try {
+      var sa = localStorage.getItem('baglabel.savedAt');
+      if (sa && $('saveNote')) $('saveNote').textContent = 'Last saved on this phone at ' + sa + ' — ' + rows.sap.length + ' Saponification row(s), ' + rows.soap.length + ' Soap Bar row(s).';
+    } catch (e) { }
     $('nominalIn').value = settings.nominal || '1000';
     $('startSap').value = settings.startNo.sap;
     $('startSoap').value = settings.startNo.soap;
@@ -1887,8 +1900,46 @@
     $('startSoap').addEventListener('input', function (e) { settings.startNo.soap = parseInt(e.target.value, 10) || 1; saveSettings(); });
     $('nominalIn').addEventListener('input', function (e) { settings.nominal = e.target.value; saveSettings(); renderTables(); });
 
+    $('btnSaveAll').addEventListener('click', function () { saveAll(true); });
+    $('btnClearAll').addEventListener('click', function () { clearAll(); });
+
     renderQueue();
     renderTables();
+    saveAll(false);
+  }
+
+  function saveAll(announce) {
+    saveRows(); saveSettings();
+    var d = new Date();
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    var stamp = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    try { localStorage.setItem('baglabel.savedAt', stamp); } catch (e) { }
+    var note = 'Saved on this phone at ' + stamp + ' — ' + rows.sap.length + ' Saponification row(s), ' + rows.soap.length + ' Soap Bar row(s).';
+    if ($('saveNote')) $('saveNote').textContent = note;
+    if (announce) toast('Saved');
+  }
+
+  function clearAll() {
+    if (!confirm('Clear everything? Photos, both tables and the saved state on this phone will be wiped.')) return;
+    items = [];
+    rows = { sap: [], soap: [] };
+    activeId = null;
+    settings.startNo = { sap: 1, soap: 1 };
+    defaultMode = null;
+    try {
+      localStorage.removeItem('baglabel.rows.v4');
+      localStorage.removeItem('baglabel.settings.v4');
+      localStorage.removeItem('baglabel.savedAt');
+    } catch (e) { }
+    $('editor').classList.add('hidden');
+    $('fieldsSec').classList.add('hidden');
+    $('queue').classList.add('hidden');
+    $('startSap').value = 1;
+    $('startSoap').value = 1;
+    if ($('saveNote')) $('saveNote').textContent = 'Cleared. Nothing stored on this phone.';
+    renderQueue();
+    renderTables();
+    toast('All data cleared');
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
