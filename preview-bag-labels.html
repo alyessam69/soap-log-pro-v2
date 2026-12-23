@@ -1040,7 +1040,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       <button id="btnWriteBoth" class="primary">📊 Write both tables into Excel</button>
     </div>
     <div id="writeMsg" class="msg"></div>
-    <p class="foot">One workbook: the Saponification rows go to "Saponification Packaing" and the Soap Bar rows to "Soap Bar Noodles", each under its own last row, and the No column carries on from the last No already in that sheet. Copy gives one tab separated block, values only. Daily Av% is the average Variance % of the same day and shift, on the first row of the group.</p>
+    <p class="foot">One workbook: the Saponification rows go to "Saponification Packaing" and the Soap Bar rows to "Soap Bar Noodles". A row the sheet has already numbered keeps that number, anything more carries on from the sheet's own last No, and a sheet with no numbers starts at 1. Copy gives one tab separated block of values from the date column on, with no No in it, so you type the number yourself. Daily Av% is the average Variance % of the same day and shift, on the first row of the group.</p>
   </section>
 
   <section id="dataSec">
@@ -1090,110 +1090,137 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script>
-/* append rows to the last used row of a sheet, leaving existing rows alone */
-function bagAppendRows(XLSX, input, sheetName, rows) {
-  var wb = XLSX.read(new Uint8Array(input), { type: 'array', cellStyles: true, cellNF: true });
-  var ws = wb.Sheets[sheetName];
-  if (!ws) throw new Error('Sheet not found: ' + sheetName);
-  var ref = ws['!ref'] || 'A1';
-  var range = XLSX.utils.decode_range(ref);
-  var last = -1;
-  for (var r = range.e.r; r >= 0; r--) {
-    var a = XLSX.utils.encode_cell({ r: r, c: 1 });
-    var cell = ws[a];
-    if (cell && cell.v !== '' && cell.v != null) { last = r; break; }
-  }
-  var start = last + 1;
-  var r2 = start;
-  rows.forEach(function (row) {
-    row.forEach(function (val, i) {
-      var addr = XLSX.utils.encode_cell({ r: r2, c: 1 + i });
-      var s = val == null ? '' : String(val);
-      if (s === '') { delete ws[addr]; return; }
-      var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
-      if (m) {
-        var serial = (Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000;
-        ws[addr] = { t: 'n', v: serial, z: 'dd/mm/yyyy' };
-      } else if (/^-?\d+(\.\d+)?$/.test(s)) {
-        ws[addr] = { t: 'n', v: parseFloat(s) };
-      } else {
-        ws[addr] = { t: 's', v: s };
-      }
-    });
-    r2++;
-  });
-  var endRow = Math.max(range.e.r, r2 - 1);
-  var endCol = Math.max(range.e.c, 9);
-  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: endRow, c: endCol } });
-  return { bytes: XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellStyles: true }), firstRow: start + 1, count: rows.length };
-}
+/* ---- bag label rows -> his workbook --------------------------------------
+   Placement rules (his):
+   - the No column is never guessed: a row the sheet already numbered keeps
+     that number, otherwise the numbering continues from the sheet's last No;
+   - rows go under the last row that holds real data, never into a gap and
+     never over an empty row above it;
+   - a sheet with no numbers at all starts at 1.
+   ------------------------------------------------------------------------ */
 
-/* where a sheet ends and what its last No is: the workbook is the authority,
-   never the row count (his Soap Bar sheet has No 255 on row 253) */
+function bagCell(ws, r, c) { return ws[XLSX.utils.encode_cell({ r: r, c: c })]; }
+function bagVal(ws, r, c) { var x = bagCell(ws, r, c); return x ? x.v : null; }
+function bagBlank(v) { return v === null || v === undefined || String(v).trim() === ''; }
+function bagNo(ws, r) { var v = bagVal(ws, r, 1); var n = parseInt(v, 10); return isFinite(n) ? n : null; }
+
+/* what a sheet looks like right now */
 function bagSheetInfo(XLSX, wb, sheetName) {
   var ws = wb.Sheets[sheetName];
   if (!ws) return null;
-  var ref = ws['!ref'] || 'A1';
-  var range = XLSX.utils.decode_range(ref);
-  var lastRow = -1, lastNo = 0;
-  for (var r = range.e.r; r >= 0; r--) {
-    var cell = ws[XLSX.utils.encode_cell({ r: r, c: 1 })];
-    if (cell && cell.v !== '' && cell.v != null) { lastRow = r; break; }
+  var range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+  var lastUsed = -1, lastData = -1, lastNo = 0, header = false;
+
+  function hasData(r) {
+    for (var c = 2; c <= 6; c++) {
+      var cell = bagCell(ws, r, c);
+      if (!cell) continue;
+      if (cell.f) continue;                  /* a formula is not a reading */
+      if (!bagBlank(cell.v)) return true;
+    }
+    return false;
   }
-  for (var r2 = lastRow; r2 >= 0; r2--) {
-    var c2 = ws[XLSX.utils.encode_cell({ r: r2, c: 1 })];
-    var n = c2 ? parseInt(c2.v, 10) : NaN;
-    if (isFinite(n)) { lastNo = n; break; }
+  function hasAny(r) {
+    for (var c = 1; c <= 9; c++) if (!bagBlank(bagVal(ws, r, c))) return true;
+    return false;
   }
-  return { lastRow: lastRow, lastNo: lastNo, nextRow: lastRow + 1, nextNo: lastNo + 1 };
+
+  for (var r = range.s.r; r <= range.e.r; r++) {
+    if (hasAny(r)) lastUsed = r;
+    if (hasData(r)) lastData = r;
+    var n = bagNo(ws, r);
+    if (n !== null && n > lastNo) lastNo = n;
+  }
+  if (lastUsed >= 0) {
+    for (var c2 = 1; c2 <= 9; c2++) if (!bagBlank(bagVal(ws, 0, c2))) { header = true; break; }
+  }
+  /* rows the sheet already numbered but left empty: data goes into those, as they are */
+  var slots = [];
+  for (var r2 = lastData + 1; r2 <= lastUsed; r2++) {
+    var n2 = bagNo(ws, r2);
+    if (n2 === null) continue;
+    if (!hasData(r2)) slots.push({ row: r2, no: n2 });
+  }
+  return {
+    lastUsedRow: lastUsed, lastDataRow: lastData, lastNo: lastNo,
+    hasHeader: header, slots: slots,
+    nextRow: lastData >= 0 ? lastData + 1 : (header ? 1 : 0)
+  };
 }
 
-/* read the sheet numbers without changing anything */
-function bagReadSheets(XLSX, input, sheetNames) {
-  var wb = XLSX.read(new Uint8Array(input), { type: 'array', cellStyles: true, cellNF: true });
-  var out = {};
-  sheetNames.forEach(function (name) {
-    var info = bagSheetInfo(XLSX, wb, name);
-    out[name] = info || { missing: true };
-  });
-  return out;
+/* where each of the count rows will land, and with which No */
+function bagPlanSheet(XLSX, wb, sheetName, count) {
+  var info = bagSheetInfo(XLSX, wb, sheetName);
+  if (!info) return null;
+  var targets = [], i = 0;
+  /* 1. rows the sheet already numbered and left empty keep their own No */
+  while (i < count && i < info.slots.length) {
+    targets.push({ row: info.slots[i].row, no: info.slots[i].no, kept: true });
+    i++;
+  }
+  /* 2. the rest continue the sheet's numbering, under its last used row */
+  var nextRow = info.lastUsedRow >= 0 ? info.lastUsedRow + 1 : info.nextRow;
+  var no = info.lastNo;
+  while (i < count) {
+    no = no + 1;
+    targets.push({ row: nextRow, no: no, kept: false });
+    nextRow++;
+    i++;
+  }
+  var mode = !info.slots.length ? (info.lastNo ? 'continue' : 'fresh')
+    : (targets.some(function (t) { return !t.kept; }) ? 'mixed' : 'slots');
+  return { sheet: sheetName, targets: targets, info: info, mode: mode };
 }
 
-/* write several blocks into one workbook; each block carries its own sheet and
-   its rows, and the No column is renumbered from that sheet's last No */
+function bagPut(XLSX, ws, r, c, v) {
+  var addr = XLSX.utils.encode_cell({ r: r, c: c });
+  var s = (v === null || v === undefined) ? '' : String(v);
+  if (s === '') { delete ws[addr]; return; }
+  var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+  if (m) {
+    var serial = (Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000;
+    ws[addr] = { t: 'n', v: serial, z: 'dd/mm/yyyy' };
+  } else if (/^-?\d+(\.\d+)?$/.test(s)) {
+    ws[addr] = { t: 'n', v: parseFloat(s) };
+  } else {
+    ws[addr] = { t: 's', v: s };
+  }
+}
+
+/* write several blocks into one workbook; rows are the values from the date
+   column on (no No cell), the number comes from the sheet */
 function bagWriteBlocks(XLSX, input, blocks) {
   var wb = XLSX.read(new Uint8Array(input), { type: 'array', cellStyles: true, cellNF: true });
   var written = [];
   blocks.forEach(function (blk) {
     var ws = wb.Sheets[blk.sheet];
     if (!ws) throw new Error('Sheet not found: ' + blk.sheet);
-    var info = bagSheetInfo(XLSX, wb, blk.sheet);
+    var plan = bagPlanSheet(XLSX, wb, blk.sheet, blk.rows.length);
     var range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
-    var r = info.nextRow, no = info.nextNo;
-    blk.rows.forEach(function (row) {
-      row.forEach(function (val, i) {
-        var addr = XLSX.utils.encode_cell({ r: r, c: 1 + i });
-        var s = (i === 0) ? String(no) : (val == null ? '' : String(val));
-        if (s === '') { delete ws[addr]; return; }
-        var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
-        if (m) {
-          var serial = (Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000;
-          ws[addr] = { t: 'n', v: serial, z: 'dd/mm/yyyy' };
-        } else if (/^-?\d+(\.\d+)?$/.test(s)) {
-          ws[addr] = { t: 'n', v: parseFloat(s) };
-        } else {
-          ws[addr] = { t: 's', v: s };
-        }
-      });
-      r++; no++;
+    plan.targets.forEach(function (t, i) {
+      var row = blk.rows[i] || [];
+      if (!t.kept) bagPut(XLSX, ws, t.row, 1, t.no);
+      for (var k = 0; k < row.length; k++) {
+        var c = 2 + k;
+        var existing = bagCell(ws, t.row, c);
+        /* a cell the sheet already fills with a formula keeps it: the data goes
+           in, the sheet's own variance arithmetic stays his */
+        if (existing && existing.f) continue;
+        bagPut(XLSX, ws, t.row, c, row[k]);
+      }
     });
-    var endRow = Math.max(range.e.r, r - 1);
+    var lastTarget = plan.targets.length ? plan.targets[plan.targets.length - 1].row : range.e.r;
+    var endRow = Math.max(range.e.r, lastTarget);
     var endCol = Math.max(range.e.c, 9);
     ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: endRow, c: endCol } });
     written.push({
-      sheet: blk.sheet, count: blk.rows.length,
-      firstRow: info.nextRow + 1, firstNo: info.nextNo, lastNo: info.nextNo + blk.rows.length - 1,
-      keptLastNo: info.lastNo, keptLastRow: info.lastRow + 1
+      sheet: blk.sheet, count: blk.rows.length, mode: plan.mode,
+      firstRow: plan.targets[0].row + 1, lastRow: plan.targets[plan.targets.length - 1].row + 1,
+      firstNo: plan.targets[0].no, lastNo: plan.targets[plan.targets.length - 1].no,
+      keptNumbers: plan.targets.filter(function (t) { return t.kept; }).length,
+      newNumbers: plan.targets.filter(function (t) { return !t.kept; }).length,
+      sheetLastNoBefore: plan.info.lastNo,
+      targets: plan.targets
     });
   });
   return { bytes: XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellStyles: true }), written: written };
@@ -1205,20 +1232,27 @@ function bagVerifyBlocks(XLSX, bytes, written) {
   return written.map(function (w) {
     var ws = wb.Sheets[w.sheet];
     if (!ws) return { sheet: w.sheet, ok: false, why: 'sheet missing in the saved file' };
-    var nos = [], ok = true;
-    for (var i = 0; i < w.count; i++) {
-      var cell = ws[XLSX.utils.encode_cell({ r: w.firstRow - 1 + i, c: 1 })];
+    var ok = true, nos = [];
+    w.targets.forEach(function (t, i) {
+      var cell = bagCell(ws, t.row, 1);
       var v = cell ? cell.v : null;
       nos.push(v);
-      if (String(v) !== String(w.firstNo + i)) ok = false;
-    }
-    var prev = w.keptLastRow > 0 ? ws[XLSX.utils.encode_cell({ r: w.keptLastRow - 1, c: 1 })] : null;
-    var prevOk = !prev || String(prev.v) === String(w.keptLastNo);
-    return { sheet: w.sheet, ok: ok && prevOk, nos: nos, firstRow: w.firstRow, keptLastNo: prev ? prev.v : null };
+      if (String(v) !== String(t.no)) ok = false;
+    });
+    var firstData = bagCell(ws, w.targets[0].row, 2);
+    if (!firstData) ok = false;
+    return { sheet: w.sheet, ok: ok, nos: nos, firstRow: w.firstRow };
   });
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { bagAppendRows: bagAppendRows, bagSheetInfo: bagSheetInfo, bagReadSheets: bagReadSheets, bagWriteBlocks: bagWriteBlocks, bagVerifyBlocks: bagVerifyBlocks };
+/* kept for the older tests */
+function bagAppendRows(XLSX, input, sheetName, rows) {
+  var wb = XLSX.read(new Uint8Array(input), { type: 'array', cellStyles: true, cellNF: true });
+  var res = bagWriteBlocks(XLSX, input, [{ sheet: sheetName, rows: rows.map(function (r) { return r.slice(1); }) }]);
+  return { bytes: res.bytes, firstRow: res.written[0].firstRow, count: rows.length };
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheetInfo: bagSheetInfo, bagPlanSheet: bagPlanSheet, bagWriteBlocks: bagWriteBlocks, bagVerifyBlocks: bagVerifyBlocks, bagAppendRows: bagAppendRows };
 
     </script>
     <script>
@@ -2355,8 +2389,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagAppen
   }
   function tsvLines(mode) { return tsvFromTable(mode); }
 
+  /* the copy starts at the date column: he types the No himself in the sheet */
   function copyTable(mode) {
-    var lines = tsvFromTable(mode);
+    var lines = tsvFromTable(mode).map(function (l) { return l.split('\t').slice(1).join('\t'); });
     if (!lines.length) { toast('No rows in ' + MODE_NAME[mode]); return; }
     copyText(lines.join('\n'), 'Copied ' + lines.length + ' row(s) — ' + MODE_NAME[mode]);
   }
@@ -2375,7 +2410,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagAppen
     box.style.display = 'block';
   }
 
-  /* the No column follows the sheet: next row continues the sheet's own numbering */
+  /* the No column follows the sheet: a row the sheet already numbered keeps
+     that number, the rest carry on from the sheet's last No */
+  function applyPlan(mode, plan) {
+    if (!plan || !plan.targets) return;
+    rows[mode].forEach(function (r, i) {
+      if (plan.targets[i]) r.no = plan.targets[i].no;
+    });
+    var first = plan.targets.length ? plan.targets[0].no : settings.startNo[mode];
+    settings.startNo[mode] = first;
+    var el = $(mode === 'sap' ? 'startSap' : 'startSoap');
+    if (el) el.value = first;
+    saveSettings(); saveRows(); renderTables();
+  }
+
   function setStartNo(mode, n) {
     settings.startNo[mode] = n;
     rows[mode].forEach(function (r, i) { r.no = n + i; });
@@ -2384,8 +2432,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagAppen
     saveSettings(); saveRows(); renderTables();
   }
 
+  /* the values from the date column on; the No is not part of them */
   function linesOf(mode) {
-    return tsvFromTable(mode).map(function (l) { return l.split('\t'); });
+    return tsvFromTable(mode).map(function (l) { return l.split('\t').slice(1); });
   }
 
   function pickFileFallback() {
@@ -2431,7 +2480,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagAppen
 
       /* 1. read where each sheet ends and what its last No is */
       var wanted = modes.map(function (m) { return SHEET_NAME[m]; });
-      var info = bagReadSheets(XLSX, buf, wanted);
+      var wbRead = XLSX.read(new Uint8Array(buf), { type: 'array' });
+      var info = {};
+      wanted.forEach(function (n) { info[n] = wbRead.Sheets[n] ? { present: true } : { missing: true }; });
       var missing = wanted.filter(function (n) { return info[n] && info[n].missing; });
       if (missing.length) {
         writeMsg('This workbook has no sheet called <b>' + missing.join('</b>, <b>') + '</b>. Nothing was written. Sheets found: ' +
@@ -2439,8 +2490,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagAppen
         return;
       }
 
-      /* 2. renumber the tables from the sheets, so what he sees is what lands */
-      modes.forEach(function (m) { setStartNo(m, info[SHEET_NAME[m]].nextNo); });
+      /* 2. number the tables from the sheets, so what he sees is what lands */
+      var plans = {};
+      modes.forEach(function (m) {
+        plans[m] = bagPlanSheet(XLSX, wbRead, SHEET_NAME[m], rows[m].length);
+        applyPlan(m, plans[m]);
+      });
 
       /* 3. write both blocks */
       var blocks = modes.map(function (m) { return { sheet: SHEET_NAME[m], rows: linesOf(m) }; });
@@ -2478,8 +2533,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagAppen
       var lines = res.written.map(function (w, k) {
         var c = check[k];
         var range = w.count === 1 ? ('No ' + w.firstNo) : ('No ' + w.firstNo + '–' + w.lastNo);
-        return (c.ok ? '✓ ' : '⚠ ') + '<b>' + w.sheet + '</b>: ' + w.count + ' row(s), ' + range +
-          ', from row ' + w.firstRow + ' (the sheet ended at No ' + w.keptLastNo + ')';
+        var rowsTxt = w.count === 1 ? ('row ' + w.firstRow) : ('rows ' + w.firstRow + '–' + w.lastRow);
+        var how;
+        if (w.mode === 'slots') how = 'into the rows the sheet had already numbered, data only, numbers untouched';
+        else if (w.mode === 'mixed') how = 'the first ' + w.keptNumbers + ' into the rows the sheet had already numbered (' +
+          'No ' + w.targets[0].no + '–' + w.targets[w.keptNumbers - 1].no + '), ' + w.newNumbers + ' more numbered from ' +
+          (w.sheetLastNoBefore + 1);
+        else if (w.mode === 'fresh') how = 'the sheet had no numbers, so they start at 1';
+        else how = 'numbered on from the sheet\'s last No ' + w.sheetLastNoBefore;
+        return (c.ok ? '✓ ' : '⚠ ') + '<b>' + w.sheet + '</b>: ' + w.count + ' row(s) in ' + rowsTxt + ', ' +
+          range + ' — ' + how;
       });
       modes.forEach(function (m) {
         if (rows[m].length === 0) lines.push('– ' + SHEET_NAME[m] + ': nothing to write, the table is empty');
