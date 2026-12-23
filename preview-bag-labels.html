@@ -4300,7 +4300,9 @@ async function xlWrite(s) {
     var d = e.data;
     if (d && d.bagHeight) {
       var f = document.getElementById('bagFrame');
-      if (f) f.style.height = Math.max(600, Math.min(6000, d.bagHeight + 20)) + 'px';
+      if (!f) return;
+      var h = Math.max(600, Math.min(12000, Math.round(d.bagHeight)));
+      if (Math.abs(parseFloat(f.style.height) - h) > 4) f.style.height = h + 'px';
     }
   });
 })();

@@ -2049,11 +2049,27 @@ function bagAppendRows(XLSX, input, sheetName, rows) {
     var main = document.querySelector('main');
     if (main) main.style.paddingTop = '4px';
   }
+  function contentHeight() {
+    var els = document.body.children, max = 0;
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      var cs = getComputedStyle(el);
+      if (cs.position === 'fixed' || cs.display === 'none') continue;
+      var r = el.getBoundingClientRect();
+      if (r.height > 0) max = Math.max(max, r.bottom + window.scrollY);
+    }
+    return Math.ceil(max + 6);
+  }
+  var lastH = 0;
   function report() {
-    try { parent.postMessage({ bagHeight: document.documentElement.scrollHeight }, '*'); } catch (e) {}
+    var h = contentHeight();
+    if (Math.abs(h - lastH) < 4) return;
+    lastH = h;
+    try { parent.postMessage({ bagHeight: h }, '*'); } catch (e) {}
   }
   window.addEventListener('load', report);
-  setInterval(report, 800);
+  window.addEventListener('resize', function () { lastH = 0; setTimeout(report, 200); });
+  setInterval(report, 700);
   window.__bagWriteTest = async function (arrayBuffer, mode) {
     var lines = [];
     var tbl = document.getElementById(mode === 'sap' ? 'tblSap' : 'tblSoap');
