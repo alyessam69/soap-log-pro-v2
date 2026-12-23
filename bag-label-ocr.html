@@ -124,12 +124,10 @@
 
   <section id="pick">
     <div class="btns">
-      <button id="btnCam" class="primary">📷 صوّر</button>
-      <button id="btnGal">🖼️ اختار صور</button>
+      <button id="btnGal" class="primary">🖼️ اختار صور</button>
     </div>
-    <input id="fileCam" type="file" accept="image/*" capture="environment" hidden>
     <input id="fileGal" type="file" accept="image/*" multiple hidden>
-    <p class="foot">تقدر تختار كل صور اليوم مرة واحدة. النوع فوق بيحدد الشيت الافتراضي، وكل صورة تقدر تبدّلها.</p>
+    <p class="foot">صوّر اللابل بكاميرا الموبايل، وبعدين اختار صور اليوم كلها مرة واحدة. النوع فوق بيحدد الشيت الافتراضي، وكل صورة تقدر تبدّلها.</p>
   </section>
 
   <section id="queue" class="hidden">
@@ -1320,9 +1318,7 @@
     $('modeSap').addEventListener('click', function () { setDefaultMode('sap'); });
     $('modeSoap').addEventListener('click', function () { setDefaultMode('soap'); });
 
-    $('btnCam').addEventListener('click', function () { $('fileCam').click(); });
     $('btnGal').addEventListener('click', function () { $('fileGal').click(); });
-    $('fileCam').addEventListener('change', function (e) { addFiles(e.target.files); e.target.value = ''; });
     $('fileGal').addEventListener('change', function (e) { addFiles(e.target.files); e.target.value = ''; });
 
     bindCrop();
