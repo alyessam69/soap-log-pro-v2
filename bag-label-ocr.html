@@ -98,6 +98,13 @@
   .setRow{display:flex; gap:10px; align-items:center; flex-wrap:wrap; font-size:13px; color:var(--muted); margin-bottom:8px}
   .setRow input[type=number]{width:104px; font:inherit; font-size:15px; padding:7px 8px; border-radius:8px; border:1px solid var(--line)}
   .emptyNote{color:var(--muted); font-size:13px; margin:4px 0}
+  .modal{position:fixed; inset:0; background:rgba(10,20,18,.75); z-index:200; display:flex; align-items:flex-start; justify-content:center; padding:10px; overflow:auto}
+  .modalCard{background:#fff; border-radius:14px; padding:12px; width:100%; max-width:560px; margin:10px 0}
+  .modalCard h3{margin:0 0 8px; font-size:15px; color:var(--teal2)}
+  #regionCanvas{display:block; width:100%; height:auto; border-radius:10px; background:#000}
+  #regionBox{position:absolute; border:2px solid #38bdf8; box-shadow:0 0 0 9999px rgba(0,0,0,.35); border-radius:4px; cursor:move}
+  #regionBox .h{background:#38bdf8}
+  .cut{float:right; font-size:11px; padding:2px 8px; border-radius:20px; border:1px solid var(--line); background:#eef6ff; color:#0369a1; cursor:pointer}
   .toast{position:fixed; left:50%; bottom:96px; transform:translateX(-50%) translateY(20px); background:#14211f; color:#fff;
     padding:11px 18px; border-radius:24px; font-size:14px; opacity:0; pointer-events:none; transition:all .22s; z-index:99; max-width:90vw; text-align:center}
   .toast.show{opacity:1; transform:translateX(-50%) translateY(0)}
@@ -192,6 +199,25 @@
 <div class="dock">
   <button id="btnCopySap" class="primary">نسخ Saponification <span class="cnt" id="cntSap">(0)</span></button>
   <button id="btnCopySoap" class="primary">نسخ Soap Bar <span class="cnt" id="cntSoap">(0)</span></button>
+</div>
+
+<div class="modal hidden" id="regionModal">
+  <div class="modalCard">
+    <h3 id="regionTitle">اقرأ جزء من الصورة</h3>
+    <p class="foot" style="margin:0 0 8px">حرّك المربع على الجزء اللي فيه الحقل ده بس، وبعدين اضغط «اقرأ الجزء ده».</p>
+    <div class="cropWrap" id="regionWrap">
+      <canvas id="regionCanvas"></canvas>
+      <div id="regionBox">
+        <div class="h tl" data-h="tl"></div><div class="h tr" data-h="tr"></div>
+        <div class="h bl" data-h="bl"></div><div class="h br" data-h="br"></div>
+      </div>
+    </div>
+    <div id="regionStatus" class="status hidden"><span id="regionStatusTxt"></span></div>
+    <div class="btns" style="margin-top:8px">
+      <button id="regionCancel" class="ghost">إلغاء</button>
+      <button id="regionRun" class="primary">اقرأ الجزء ده</button>
+    </div>
+  </div>
 </div>
 
 <div class="toast" id="toast"></div>
@@ -390,6 +416,158 @@
     return null;
   }
 
+  /* ---------- constraint driven scanning ----------
+     These labels are printed the same way every time, but photos of them are not.
+     So: find every plausible number / date / letter, then keep only the ones that
+     make sense for the field (weight 950-1050, shift A/B/C, dates as dates). */
+
+  function digitize(tok) {
+    return tok
+      .replace(/[OoQ]/g, '0').replace(/[lI|!]/g, '1').replace(/[Ss]/g, '5')
+      .replace(/[Bb]/g, '8').replace(/[Zz]/g, '2').replace(/[Gg]/g, '6')
+      .replace(/[Tt]/g, '7').replace(/[Aa]/g, '4');
+  }
+
+  function numberOf(tok) {
+    var t = digitize(tok).replace(/[^0-9.,]/g, '');
+    if (!t) return null;
+    t = t.replace(/,/g, '.');
+    var m = /^(\d{1,5})(?:\.(\d{1,2}))?$/.exec(t);
+    if (!m) return null;
+    return parseFloat(m[1] + (m[2] ? '.' + m[2] : ''));
+  }
+
+  function scan(lines) {
+    var out = { weights: [], dates: [], bags: [], bagLine: -1, siloLine: -1 };
+    for (var i = 0; i < lines.length; i++) {
+      var raw = lines[i].text || '';
+      var a = bestAnchor(raw);
+      if (a && a.key === 'bag' && out.bagLine < 0) out.bagLine = i;
+      if (a && a.key === 'silo' && out.siloLine < 0) out.siloLine = i;
+
+      var re = /(\d{1,2})\s*[.\-:\/ ]\s*(\d{1,2})\s*[.\-:\/ ]\s*(\d{2,4})/g, m;
+      while ((m = re.exec(raw)) !== null) {
+        var d = +m[1], mo = +m[2], y = +m[3];
+        if (y < 100) y += 2000;
+        if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && y >= 2020 && y <= 2040) {
+          var txt = pad(d) + '/' + pad(mo) + '/' + y;
+          if (!out.dates.some(function (x) { return x.text === txt; })) {
+            out.dates.push({ d: d, m: mo, y: y, text: txt, line: i });
+          }
+        }
+      }
+
+      var toks = raw.split(/\s+/).filter(Boolean);
+      for (var t = 0; t < toks.length; t++) {
+        var tk = toks[t].replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+        if (!tk || tk.length > 7) continue;
+        var n = numberOf(tk);
+        if (n !== null) {
+          if (n >= 950 && n <= 1050) out.weights.push({ v: n, line: i, tok: tk, conf: lines[i].conf || 0 });
+          else if (/^\d{1,3}$/.test(digitize(tk).replace(/[^0-9]/g, ''))) out.bags.push({ v: n, line: i, tok: tk, conf: lines[i].conf || 0 });
+        }
+      }
+    }
+    return out;
+  }
+
+  function fillFromScan(fields, sc, lines) {
+    if (!fields.weight.value) {
+      var ws = [];
+      sc.weights.forEach(function (w) { if (!ws.some(function (x) { return x.v === w.v; })) ws.push(w); });
+      if (ws.length === 1) {
+        fields.weight.value = trimNum(ws[0].v);
+        fields.weight.status = 'check';
+        fields.weight.note = 'الرقم ده من الصورة نفسها (ممكن يكون شاشة الميزان) — راجعه';
+      } else if (ws.length > 1) {
+        fields.weight.status = 'check';
+        fields.weight.candidates = ws.map(function (w) { return trimNum(w.v); });
+        fields.weight.note = 'في أكتر من رقم في مدى الوزن — اختار الصح';
+      }
+    }
+
+    if (sc.dates.length >= 2) {
+      var sorted = sc.dates.slice().sort(function (a, b) { return (a.y - b.y) || (a.m - b.m) || (a.d - b.d); });
+      var late = sorted[sorted.length - 1];
+      // the packing / process date sits within a year of the expiry; a date far
+      // earlier is an OCR misread of a digit, not a real date
+      var lm = late.y * 12 + late.m;
+      var near = sorted.filter(function (x) { return (lm - (x.y * 12 + x.m)) <= 18 && x.text !== late.text; });
+      var early = near.length ? near[0] : sorted[0];
+      if (late.text !== early.text) { fields.exp.value = late.text; fields.exp.status = 'ok'; fields.exp.note = ''; }
+      fields.date.value = early.text; fields.date.status = 'ok'; fields.date.note = '';
+      fields.orderDate.value = early.text; fields.orderDate.status = 'ok'; fields.orderDate.note = '';
+    } else if (sc.dates.length === 1) {
+      if (!fields.date.value && !fields.date.candidates) fields.date.candidates = [sc.dates[0].text];
+      if (!fields.exp.value && !fields.exp.candidates) fields.exp.candidates = [sc.dates[0].text];
+    }
+
+    if (!fields.bag.value && sc.bags.length) {
+      var cands = sc.bags.slice();
+      if (sc.bagLine >= 0) cands.sort(function (a, b) { return Math.abs(a.line - sc.bagLine) - Math.abs(b.line - sc.bagLine); });
+      var distinct = [];
+      cands.forEach(function (c) { if (!distinct.some(function (x) { return x.v === c.v; })) distinct.push(c); });
+      if (distinct.length === 1) {
+        fields.bag.value = String(distinct[0].v);
+      } else {
+        fields.bag.candidates = distinct.slice(0, 4).map(function (c) { return String(c.v); });
+        fields.bag.note = 'في أكتر من رقم ممكن يكون رقم الشيكارة — اختار الصح';
+      }
+    }
+
+    if (!fields.silo.value && sc.siloLine >= 0) {
+      var l = lines[sc.siloLine].text || '';
+      var mm = /(?:^|[^A-Za-z0-9])([ABC])(?:$|[^A-Za-z0-9])/.exec(l.toUpperCase());
+      if (mm) { fields.silo.value = mm[1]; fields.silo.status = 'ok'; }
+    }
+  }
+
+  /* one small crop, one field */
+  function readRegion(text, key) {
+    var lines = (text || '').split(/\r?\n/).map(function (t) { return { text: t, conf: 80 }; });
+    var c0 = clean(text);
+    var res = { value: '', candidates: [], raw: text };
+    if (key === 'weight') {
+      var ws = [];
+      lines.forEach(function (l) {
+        l.text.split(/\s+/).forEach(function (tk) {
+          var n = numberOf(tk);
+          if (n !== null && n >= 950 && n <= 1050 && ws.indexOf(n) < 0) ws.push(n);
+        });
+      });
+      if (ws.length === 1) res.value = trimNum(ws[0]);
+      else if (ws.length > 1) res.candidates = ws.map(trimNum);
+    } else if (key === 'shift') {
+      res.value = resolveShift(c0) || resolveShift(text.replace(/[^A-Za-z0-9 ]/g, ' ')) || '';
+    } else if (key === 'bag') {
+      var nums = [];
+      (c0.match(/\b\d{1,3}\b/g) || []).forEach(function (x) { if (nums.indexOf(x) < 0) nums.push(x); });
+      if (nums.length === 1) res.value = nums[0];
+      else if (nums.length > 1) res.candidates = nums.slice(0, 4);
+    } else if (key === 'silo') {
+      var mm = /(?:^|[^A-Za-z0-9])([ABC])(?:$|[^A-Za-z0-9])/.exec((text || '').toUpperCase());
+      res.value = mm ? mm[1] : '';
+    } else if (key === 'date' || key === 'exp' || key === 'orderDate') {
+      var ds = [];
+      lines.forEach(function (l) {
+        var d = parseDate(l.text);
+        if (d && ds.indexOf(d.text) < 0) ds.push(d.text);
+      });
+      if (ds.length === 1) res.value = ds[0];
+      else if (ds.length > 1) {
+        ds.sort(function (a, b) {
+          var A = asDate(a), B = asDate(b);
+          return (A.y - B.y) || (A.m - B.m) || (A.d - B.d);
+        });
+        res.value = (key === 'exp') ? ds[ds.length - 1] : ds[0];
+        res.candidates = ds;
+      }
+    } else {
+      res.value = c0.replace(/\s+/g, ' ').trim().slice(0, 40);
+    }
+    return res;
+  }
+
   var KEYS = ['date', 'shift', 'bag', 'silo', 'batch', 'weight', 'exp', 'orderDate', 'operator'];
 
   /* lines: [{text, conf, words:[{text,conf}]}] -> { fields:{k:{value,raw,conf,status}}, header, nominal } */
@@ -478,6 +656,7 @@
       wf.candidate = wf.value; wf.value = ''; wf.status = 'check';
       wf.note = 'الوزن بعيد عن الوزن الاسمي (' + nominal + ' كجم)';
     }
+    fillFromScan(fields, scan(lines), lines);
     if (fields.bag.value) {
       fields.bag.status = 'check';
       fields.bag.note = 'رقم الشيكارة مكتوب بإيد على اللابل — راجعه قبل النسخ';
@@ -485,7 +664,7 @@
     var dd = asDate(fields.date.value), de = asDate(fields.exp.value);
     if (dd && de) {
       var months = (de.y - dd.y) * 12 + (de.m - dd.m);
-      if (months < 10 || months > 14) {
+      if (months < 0) {
         ['date', 'exp'].forEach(function (k) {
           var f = fields[k];
           f.candidate = f.value; f.value = ''; f.status = 'check';
@@ -557,7 +736,7 @@
 
   var API = {
     parse: parse, buildRow: buildRow, buildBlock: buildBlock, header: header, trimNum: trimNum,
-    parseDate: parseDate, bestAnchor: bestAnchor, KEYS: KEYS
+    parseDate: parseDate, bestAnchor: bestAnchor, readRegion: readRegion, KEYS: KEYS
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
   global.BagParser = API;
@@ -832,6 +1011,15 @@
     ctx.putImageData(id, 0, 0);
   }
 
+  function fallbackBoxes(img) {
+    var W = img.width, H = img.height;
+    return [
+      { x: Math.round(W * 0.15), y: Math.round(H * 0.30), w: Math.round(W * 0.70), h: Math.round(H * 0.45) },
+      { x: Math.round(W * 0.02), y: Math.round(H * 0.45), w: Math.round(W * 0.96), h: Math.round(H * 0.45) },
+      { x: Math.round(W * 0.20), y: Math.round(H * 0.35), w: Math.round(W * 0.60), h: Math.round(H * 0.30) }
+    ];
+  }
+
   function readItem(item) {
     var canvas;
     try { canvas = extractFrom(item); } catch (e) { return Promise.reject(new Error('مشكلة في الصورة')); }
@@ -842,6 +1030,29 @@
         var ls = linesFrom(r.data);
         item.lastText = ls.map(function (l) { return l.text; }).join('\n');
         var parsed = P.parse(ls);
+        if (!parsed.fields.bag.value && !parsed.fields.weight.value) {
+          var boxes = fallbackBoxes(item.img), tried = 0;
+          var chain = Promise.resolve(parsed);
+          boxes.forEach(function (bx) {
+            chain = chain.then(function (best) {
+              if (best.fields.bag.value || best.fields.weight.value || tried >= 3) return best;
+              tried++;
+              var saved = item.crop;
+              item.crop = bx;
+              var cv2 = extractFrom(item);
+              item.crop = saved;
+              return w.setParameters({ tessedit_pageseg_mode: '6' }).then(function () {
+                return w.recognize(cv2, {}, { blocks: true });
+              }).then(function (rr) {
+                var ls2 = linesFrom(rr.data);
+                var p2 = P.parse(ls2);
+                item.lastText += '\n--- crop ' + tried + ' ---\n' + ls2.map(function (l) { return l.text; }).join('\n');
+                return countOk(p2.fields) > countOk(best.fields) ? p2 : best;
+              }).catch(function () { return best; });
+            });
+          });
+          return chain.then(function (best) { return afterCrops(best, w, canvas); });
+        }
         if (countOk(parsed.fields) < 4) {
           return w.setParameters({ tessedit_pageseg_mode: '11' }).then(function () {
             return w.recognize(canvas, {}, { blocks: true });
@@ -878,6 +1089,15 @@
       item.status = 'fail';
       item.err = (e && e.message) ? e.message : 'مقدرتش أقرأ الصورة';
     });
+  }
+
+  function afterCrops(parsed, w, canvas) {
+    if (countOk(parsed.fields) >= 4) return parsed;
+    return w.setParameters({ tessedit_pageseg_mode: '11' }).then(function () {
+      return w.recognize(canvas, {}, { blocks: true });
+    }).then(function (r2) {
+      return mergeParse(parsed, P.parse(linesFrom(r2.data)));
+    }).catch(function () { return parsed; });
   }
 
   function processQueue() {
@@ -1127,6 +1347,11 @@
 
     var lab = document.createElement('label');
     lab.textContent = f.label;
+    var cut = document.createElement('span');
+    cut.className = 'cut';
+    cut.textContent = '✂️ اقرأ الجزء';
+    cut.addEventListener('click', function (ev) { ev.stopPropagation(); openRegion(f.k); });
+    lab.appendChild(cut);
     var tag = document.createElement('span');
     tag.className = 'tag';
     tag.textContent = val ? 'اتقرأ' : (st === 'check' ? 'راجع' : 'فاضي');
@@ -1160,17 +1385,22 @@
       nt.textContent = '⚠ ' + info.note;
       card.appendChild(nt);
     }
-    if (info && info.candidate && !val) {
+    var cands = [];
+    if (info && info.candidate) cands.push(info.candidate);
+    if (info && info.candidates && info.candidates.length) info.candidates.forEach(function (c) { if (cands.indexOf(c) < 0) cands.push(c); });
+    if (cands.length && !val) {
       var chips = document.createElement('div');
       chips.className = 'chips';
-      var c = document.createElement('span');
-      c.className = 'chip';
-      c.textContent = 'استخدم ' + info.candidate + ' ؟';
-      c.addEventListener('click', function () {
-        it.vals[f.k] = info.candidate;
-        renderFields(); renderQueue(); updatePreview();
+      cands.forEach(function (cand) {
+        var c = document.createElement('span');
+        c.className = 'chip';
+        c.textContent = 'استخدم ' + cand + ' ؟';
+        c.addEventListener('click', function () {
+          it.vals[f.k] = cand;
+          renderFields(); renderQueue(); updatePreview();
+        });
+        chips.appendChild(c);
       });
-      chips.appendChild(c);
       card.appendChild(chips);
     }
     if (f.shiftChips) {
@@ -1257,6 +1487,155 @@
       escapeHtml(r.cols.concat([av]).join('\t'));
   }
 
+  /* ---------- per field crop: OCR one small box ---------- */
+  var region = { key: null, box: null, drag: null };
+
+  var FIELD_LABEL = {};
+  ROW_FIELDS.sap.concat(ROW_FIELDS.soap, EXTRA_FIELDS).forEach(function (f) { FIELD_LABEL[f.k] = f.label; });
+
+  function openRegion(key) {
+    var it = active();
+    if (!it) return;
+    region.key = key;
+    if (!it.regions) it.regions = {};
+    region.box = it.regions[key] || { x: Math.round(it.img.width * 0.05), y: Math.round(it.img.height * 0.4), w: Math.round(it.img.width * 0.9), h: Math.round(it.img.height * 0.1) };
+    $('regionTitle').textContent = 'اقرأ: ' + (FIELD_LABEL[key] || key);
+    $('regionModal').classList.remove('hidden');
+    $('regionStatus').classList.add('hidden');
+    drawRegion();
+  }
+
+  function closeRegion() {
+    $('regionModal').classList.add('hidden');
+    region.key = null; region.drag = null;
+  }
+
+  function drawRegion() {
+    var it = active();
+    if (!it) return;
+    var cv = $('regionCanvas');
+    cv.width = it.img.width; cv.height = it.img.height;
+    cv.getContext('2d').drawImage(it.img, 0, 0);
+    positionRegionBox();
+  }
+
+  function positionRegionBox() {
+    var it = active();
+    if (!it || !region.box) return;
+    var b = region.box, W = it.img.width, H = it.img.height, el = $('regionBox');
+    el.style.left = (b.x / W * 100) + '%'; el.style.top = (b.y / H * 100) + '%';
+    el.style.width = (b.w / W * 100) + '%'; el.style.height = (b.h / H * 100) + '%';
+  }
+
+  function bindRegion() {
+    var wrap = $('regionWrap');
+    function toImg(e) {
+      var it = active(), r = $('regionCanvas').getBoundingClientRect();
+      return { x: (e.clientX - r.left) / r.width * it.img.width, y: (e.clientY - r.top) / r.height * it.img.height };
+    }
+    wrap.addEventListener('pointerdown', function (e) {
+      var it = active();
+      if (!it) return;
+      var t = e.target, mode = null;
+      if (t.classList && t.classList.contains('h')) mode = 'r-' + t.getAttribute('data-h');
+      else if (t.id === 'regionBox') mode = 'move';
+      if (!mode) return;
+      e.preventDefault();
+      region.drag = { mode: mode, start: toImg(e), box: { x: region.box.x, y: region.box.y, w: region.box.w, h: region.box.h } };
+      try { wrap.setPointerCapture(e.pointerId); } catch (err) { }
+    });
+    wrap.addEventListener('pointermove', function (e) {
+      var it = active();
+      if (!region.drag || !it) return;
+      e.preventDefault();
+      var p = toImg(e), dx = p.x - region.drag.start.x, dy = p.y - region.drag.start.y;
+      var c = region.drag.box, m = region.drag.mode, W = it.img.width, H = it.img.height, min = 20;
+      var x = c.x, y = c.y, w = c.w, h = c.h;
+      if (m === 'move') { x = clamp(c.x + dx, 0, W - c.w); y = clamp(c.y + dy, 0, H - c.h); }
+      else {
+        var d = m.slice(2);
+        if (d.indexOf('l') >= 0) { var nx = clamp(x + dx, 0, x + w - min); w = w + (x - nx); x = nx; }
+        if (d.indexOf('r') >= 0) { w = clamp(w + dx, min, W - x); }
+        if (d.indexOf('t') >= 0) { var ny = clamp(y + dy, 0, y + h - min); h = h + (y - ny); y = ny; }
+        if (d.indexOf('b') >= 0) { h = clamp(h + dy, min, H - y); }
+      }
+      region.box = { x: x, y: y, w: w, h: h };
+      positionRegionBox();
+    });
+    var end = function () { region.drag = null; };
+    wrap.addEventListener('pointerup', end);
+    wrap.addEventListener('pointercancel', end);
+  }
+
+  function regionCanvasOf(it) {
+    var b = region.box;
+    var scale = clamp(900 / Math.max(b.w, b.h), 1, 6);
+    var out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(b.w * scale));
+    out.height = Math.max(1, Math.round(b.h * scale));
+    var ctx = out.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out.width, out.height);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(it.img, b.x, b.y, b.w, b.h, 0, 0, out.width, out.height);
+    enhance(out, 0);
+    return out;
+  }
+
+  function runRegion() {
+    var it = active();
+    if (!it || !region.key) return;
+    var key = region.key;
+    if (!it.regions) it.regions = {};
+    it.regions[key] = region.box;
+    var btn = $('regionRun');
+    btn.disabled = true;
+    $('regionStatus').classList.remove('hidden');
+    $('regionStatusTxt').textContent = 'بقرأ الجزء ده…';
+    var canvas;
+    try { canvas = regionCanvasOf(it); } catch (e) { btn.disabled = false; toast('مشكلة في القص'); return; }
+    getWorker().then(function (w) {
+      return w.setParameters({ tessedit_pageseg_mode: '7' }).then(function () {
+        return w.recognize(canvas, {}, { blocks: true });
+      }).then(function (r) {
+        var text = linesFrom(r.data).map(function (l) { return l.text; }).join('\n');
+        if (!text.trim()) {
+          return w.setParameters({ tessedit_pageseg_mode: '6' }).then(function () {
+            return w.recognize(canvas, {}, { blocks: true });
+          }).then(function (r2) {
+            return linesFrom(r2.data).map(function (l) { return l.text; }).join('\n');
+          });
+        }
+        return text;
+      });
+    }).then(function (text) {
+      var res = P.readRegion(text, key);
+      if (!it.parsed) it.parsed = { fields: {} };
+      if (!it.parsed.fields[key]) it.parsed.fields[key] = {};
+      it.parsed.fields[key].raw = 'الجزء المحدد: ' + (text || '—').slice(0, 120);
+      it.parsed.fields[key].candidates = res.candidates || [];
+      if (res.value) {
+        it.vals[key] = res.value;
+        it.parsed.fields[key].value = res.value;
+        it.parsed.fields[key].status = 'ok';
+        it.parsed.fields[key].note = '';
+        toast('اتقرأ: ' + res.value);
+        closeRegion();
+      } else if (res.candidates && res.candidates.length) {
+        it.parsed.fields[key].value = '';
+        it.parsed.fields[key].status = 'check';
+        it.parsed.fields[key].note = 'في أكتر من احتمال — اختار الصح';
+        toast('في أكتر من احتمال، اختار من الحقل');
+        closeRegion();
+      } else {
+        $('regionStatusTxt').textContent = 'مقدرتش أطلع قيمة من الجزء ده (' + (text || 'مفيش نص').slice(0, 40) + ') — ظبط المربع وجرب تاني';
+      }
+      if (it.status === 'fail' && (it.vals.bag || it.vals.weight)) { it.status = 'warn'; if (it.mode && !it.no) it.no = settings.startNo[it.mode]++; }
+      renderFields(); renderQueue();
+    }).catch(function (e) {
+      $('regionStatusTxt').textContent = 'حصل خطأ: ' + (e && e.message ? e.message : 'قراءة');
+    }).then(function () { btn.disabled = false; });
+  }
+
   /* ---------- copy ---------- */
   function modeRows(mode) {
     return items.filter(function (x) { return x.mode === mode && x.status !== 'pending' && x.status !== 'ocr'; })
@@ -1322,6 +1701,9 @@
     $('fileGal').addEventListener('change', function (e) { addFiles(e.target.files); e.target.value = ''; });
 
     bindCrop();
+    bindRegion();
+    $('regionCancel').addEventListener('click', closeRegion);
+    $('regionRun').addEventListener('click', runRegion);
     $('btnRotL').addEventListener('click', function () { rotateQuarter(-1); });
     $('btnRotR').addEventListener('click', function () { rotateQuarter(1); });
     $('btnFull').addEventListener('click', function () { var it = active(); if (it) { it.crop = margin(it.img, 0); positionBox(); } });
@@ -1372,7 +1754,8 @@
     setRot: function (d) { var it = active(); if (it) { it.rot = d; } },
     setMode: setDefaultMode,
     waitIdle: function () { return new Promise(function (res) { var t = setInterval(function () { if (!busy) { clearInterval(t); res(); } }, 200); }); },
-    block: function (m) { return P.buildBlock(modeRows(m), m); }
+    block: function (m) { return P.buildBlock(modeRows(m), m); },
+    openRegion: openRegion, setRegion: function (x, y, w, h) { region.box = { x: x, y: y, w: w, h: h }; positionRegionBox(); }, runRegion: runRegion, regionKey: function () { return region.key; }
   };
 })();
 
