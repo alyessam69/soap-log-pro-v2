@@ -783,6 +783,123 @@ label.btn {
   font-size: 13px;
   font-weight: 600;
 }
+
+/* Bag label page, drawn with the soap app's own tokens and component shapes */
+#bagPage { font-size: 14px; color: var(--ink); }
+#bagPage .hidden { display: none !important; }
+#bagPage section { background: transparent; border: 0; border-radius: 0; padding: 0; margin: 0 0 6px; }
+#bagPage h2 { display: block; font-size: 15px; color: var(--acc); margin: 16px 0 8px; font-weight: 700; }
+#bagPage section:first-of-type h2 { margin-top: 0; }
+#bagPage h3 { font-size: 14px; color: var(--acc); margin: 14px 0 8px; }
+
+#bagPage .btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+#bagPage .btns.writebar { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+#bagPage .btns.writebar button { flex: 1 1 auto; padding: 10px 14px; font-size: 14px; }
+#bagPage button { font: inherit; cursor: pointer; border-radius: 7px; border: 1px solid var(--acc);
+  background: transparent; color: var(--acc); padding: 6px 12px; font-weight: 600; font-size: 13px;
+  min-height: 34px; flex: 0 0 auto; transition: all .15s ease; }
+#bagPage button:hover { background: color-mix(in srgb, var(--acc) 12%, transparent); }
+#bagPage button.primary { background: var(--acc); color: var(--on); }
+#bagPage button.primary:hover { background: var(--acc-hover); }
+#bagPage button.ghost { border-color: var(--line); color: var(--ink); }
+#bagPage button.small { font-size: 12.5px; padding: 4px 10px; min-height: 30px; }
+#bagPage button:disabled { opacity: .5; cursor: not-allowed; }
+
+#bagPage input, #bagPage select, #bagPage textarea { font: inherit; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; width: 100%; font-size: 13px; }
+#bagPage input:focus, #bagPage select:focus { outline: 2px solid var(--acc); outline-offset: -1px; }
+#bagPage label { display: flex; flex-direction: column; font-size: 12px; color: var(--mut); gap: 3px; font-weight: 600; }
+
+#bagPage .tblWrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 8px; }
+#bagPage table { border-collapse: collapse; width: 100%; min-width: 620px; font-variant-numeric: tabular-nums; }
+#bagPage th, #bagPage td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 5px 6px; text-align: left; white-space: nowrap; font-size: 13px; }
+#bagPage th:last-child, #bagPage td:last-child { border-right: 0; }
+#bagPage th { background: var(--head); font-weight: 700; font-size: 12px; color: var(--ink); position: sticky; top: 0; z-index: 1; }
+#bagPage tbody tr:nth-child(even) { background: color-mix(in srgb, var(--head) 25%, transparent); }
+#bagPage td input, #bagPage td select { padding: 4px 6px; font-size: 13px; min-width: 62px; }
+#bagPage td.num input { min-width: 46px; text-align: center; }
+#bagPage td.calc { color: var(--mut); }
+#bagPage td.av { font-weight: 700; color: var(--ink); }
+#bagPage td.del { width: 34px; padding: 2px 4px; }
+#bagPage td.del button { min-height: 26px; padding: 1px 6px; font-size: 12px; border-color: var(--line); color: var(--mut); }
+#bagPage .tblEmpty { color: var(--mut); font-size: 13px; padding: 10px; }
+
+#bagPage .status { margin-top: 10px; font-size: 13px; color: var(--mut); }
+#bagPage .bar { display: block; height: 6px; background: var(--line); border-radius: 4px; overflow: hidden; margin-bottom: 6px; }
+#bagPage .bar i { display: block; height: 100%; width: 0; background: var(--acc); transition: width .25s; }
+
+#bagPage .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#bagPage .f { border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--bg); }
+#bagPage .f label { font-size: 12px; color: var(--mut); margin-bottom: 4px; }
+#bagPage .f input { font-size: 14px; }
+#bagPage .f .raw { font-size: 11px; color: var(--mut); margin-top: 5px; word-break: break-word; max-height: 46px; overflow: hidden; }
+#bagPage .f.ok { border-color: var(--ok); }
+#bagPage .f.check { border-color: var(--warn-line); background: var(--warn); }
+#bagPage .f.empty { border-color: var(--danger); }
+#bagPage .cut { float: right; font-size: 11px; padding: 2px 8px; border-radius: 20px; border: 1px solid var(--line); background: var(--card); color: var(--acc); cursor: pointer; min-height: 0; }
+#bagPage .chips { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+#bagPage .chip { font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); cursor: pointer; }
+#bagPage .chip.on { background: var(--acc); color: var(--on); border-color: var(--acc); }
+#bagPage .summary { font-size: 13px; margin: 0 0 10px; color: var(--mut); }
+#bagPage .summary b { color: var(--ink); }
+
+#bagPage .ph { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); align-items: flex-start; }
+#bagPage .ph:last-child { border-bottom: 0; }
+#bagPage .ph img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; background: var(--head); flex: 0 0 auto; }
+#bagPage .phMain { flex: 1; min-width: 0; }
+#bagPage .phName { font-size: 12px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bagPage .phStat { font-size: 12px; margin-top: 3px; }
+#bagPage .phStat.ok { color: var(--ok); }
+#bagPage .phStat.warn { color: var(--warn-ink); }
+#bagPage .phStat.bad { color: var(--danger); }
+#bagPage .phMode { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
+#bagPage .phMode span { font-size: 11px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); cursor: pointer; }
+#bagPage .phMode span.on { background: var(--acc); color: var(--on); border-color: var(--acc); }
+#bagPage .phMode .askQ { font-size: 11px; color: var(--warn-ink); background: var(--warn); border: 1px dashed var(--warn-line); cursor: default; }
+#bagPage .phBtns { display: flex; flex-direction: column; gap: 6px; }
+
+#bagPage .modes { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+#bagPage .modes button { flex: 1 1 auto; font-size: 13px; padding: 9px 8px; line-height: 1.25; border-color: var(--line); color: var(--ink); }
+#bagPage .modes button small { display: block; font-weight: 400; font-size: 11px; color: var(--mut); }
+#bagPage .modes button.active { background: var(--acc); border-color: var(--acc); color: var(--on); }
+#bagPage .modes button.active small { color: color-mix(in srgb, var(--on) 75%, var(--acc)); }
+
+#bagPage .cropWrap { position: relative; margin: 0 auto 10px; touch-action: none; user-select: none; max-width: 100%; }
+#bagPage #cropCanvas { display: block; width: 100%; height: auto; border-radius: 8px; background: #000; }
+#bagPage #cropBox { position: absolute; border: 2px solid var(--warn-line); box-shadow: 0 0 0 9999px rgba(0,0,0,.42); border-radius: 4px; cursor: move; }
+#bagPage .h { position: absolute; width: 24px; height: 24px; background: var(--warn-line); border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+#bagPage .h.tl { left: -12px; top: -12px; cursor: nwse-resize; }
+#bagPage .h.tr { right: -12px; top: -12px; cursor: nesw-resize; }
+#bagPage .h.bl { left: -12px; bottom: -12px; cursor: nesw-resize; }
+#bagPage .h.br { right: -12px; bottom: -12px; cursor: nwse-resize; }
+#bagPage .rotRow { display: flex; align-items: center; gap: 10px; margin: 6px 0 10px; font-size: 13px; color: var(--mut); }
+#bagPage .rotRow input[type=range] { flex: 1; accent-color: var(--acc); padding: 0; border: 0; background: transparent; }
+
+#bagPage .setRow { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--mut); margin-bottom: 8px; }
+#bagPage .setRow label { flex-direction: row; align-items: center; gap: 8px; font-size: 13px; }
+#bagPage .setRow input { width: 110px; }
+#bagPage .emptyNote { color: var(--mut); font-size: 13px; margin: 4px 0; }
+#bagPage .foot { font-size: 12px; color: var(--mut); margin: 8px 0 0; line-height: 1.5; }
+#bagPage details { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 0 12px; margin: 10px 0 4px; }
+#bagPage details summary { cursor: pointer; padding: 11px 0; font-weight: 700; font-size: 13.5px; color: var(--acc); list-style: none; }
+#bagPage details summary::-webkit-details-marker { display: none; }
+#bagPage details summary::after { content: " ▾"; }
+#bagPage details[open] summary::after { content: " ▴"; }
+
+#bagPage .toast { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%) translateY(20px);
+  background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 13px;
+  opacity: 0; pointer-events: none; transition: all .22s; z-index: 90; max-width: 90vw; text-align: center; }
+#bagPage .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+#bagPage .modal { position: fixed; inset: 0; background: rgba(10,20,18,.75); z-index: 300;
+  display: flex; align-items: flex-start; justify-content: center; padding: 10px; overflow: auto; }
+#bagPage .modal.hidden { display: none !important; }
+#bagPage .modalCard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; width: 100%; max-width: 560px; margin: 10px 0; }
+#bagPage .modalCard h3 { margin: 0 0 8px; font-size: 15px; color: var(--acc); }
+#bagPage #regionCanvas { display: block; width: 100%; height: auto; border-radius: 8px; background: #000; }
+#bagPage #regionBox { position: absolute; border: 2px solid var(--acc); box-shadow: 0 0 0 9999px rgba(0,0,0,.35); border-radius: 4px; cursor: move; }
+#bagPage #regionBox .h { background: var(--acc); }
+
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -851,27 +968,2130 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <!-- SHIFT PAGES CONTAINER -->
   <div id="lines"></div>
 
-  <!-- SETTINGS PAGE: now the bag label / Excel page, with the old settings kept at the bottom -->
+  <!-- BAG LABEL PAGE: photos -> rows -> Excel, drawn in this app's own components -->
   <section id="set" class="pg">
     <h2>🏷️ Bag Labels &amp; Excel</h2>
-    <iframe id="bagFrame" src="bag-label-embed.html?embed=1" title="Bag label OCR"
-      style="width:100%;border:0;display:block;height:1500px;border-radius:12px;background:transparent"></iframe>
-
-    <hr style="border:none;border-top:1px solid rgba(127,127,127,.35);margin:22px 0 14px">
-    <h3 style="margin:0 0 10px">⚙️ Settings, Backup &amp; Cloud Diagnostics</h3>
-    <div id="sg" class="grid"></div>
-    <div class="bar">
-      <label class="as" title="Batch No. always fills the batches of the same shift. Tick to also fill the other shifts">
-        <input type="checkbox" id="syncBnAll">
-        <span>Also sync Batch No. to the other shifts of the day</span>
-      </label>
-      <button id="all" class="p" type="button">🎲 Regenerate All Shifts</button>
-      <button id="ex" type="button">📥 Export JSON Backup</button>
-      <label class="btn">📤 Import JSON Backup<input type="file" id="imp" accept=".json" hidden></label>
-      <button id="diagBtn" type="button">🔍 Cloud Diagnostics</button>
-      <button id="rs" class="danger" type="button">🔄 Reset Local Cache &amp; Pull from Cloud</button>
+    <div id="bagPage">
+<section id="pick">
+    <div class="btns">
+      <button id="btnGal" class="primary">Choose photos</button>
     </div>
-    <div id="diagBox" class="msg" style="white-space:pre-wrap;font-family:monospace;display:none"></div>
+    <input id="fileGal" type="file" accept="image/*" multiple hidden>
+    <p class="foot">Shoot the label with your camera app, then pick the whole day's photos here.</p>
+  </section>
+
+  <section id="queue" class="hidden">
+    <h2>Photos (<span id="qCount">0</span>)</h2>
+    <div id="status" class="status hidden">
+      <div class="bar"><i id="barFill"></i></div>
+      <span id="statusTxt">…</span>
+    </div>
+    <div id="list"></div>
+  </section>
+
+  <section id="editor" class="hidden">
+    <h2>Adjust photo <span id="editName" style="font-size:11px;color:var(--muted)"></span></h2>
+    <div class="cropWrap" id="cropWrap">
+      <canvas id="cropCanvas"></canvas>
+      <div id="cropBox">
+        <div class="h tl" data-h="tl"></div><div class="h tr" data-h="tr"></div>
+        <div class="h bl" data-h="bl"></div><div class="h br" data-h="br"></div>
+      </div>
+    </div>
+    <div class="rotRow">
+      <span>Rotate</span>
+      <input id="rot" type="range" min="-20" max="20" step="0.5" value="0">
+      <span id="rotVal" style="min-width:42px">0°</span>
+    </div>
+    <div class="btns">
+      <button id="btnRotL" class="ghost small">↺ 90°</button>
+      <button id="btnRotR" class="ghost small">↻ 90°</button>
+      <button id="btnFull" class="ghost small">Whole frame</button>
+      <button id="btnReread" class="primary small">Read again</button>
+    </div>
+  </section>
+
+  <section id="fieldsSec" class="hidden">
+    <h2>Fields</h2>
+    <p class="summary" id="summary"></p>
+    <div class="grid" id="rowFields"></div>
+    <details style="margin-top:10px">
+      <summary>More label fields (not in the row)</summary>
+      <div class="grid" id="extraFields" style="margin-top:8px"></div>
+    </details>
+  </section>
+
+  <section id="tables">
+    <h2>Saponification</h2>
+    <div class="tblWrap"><table id="tblSap"></table></div>
+    <div class="btns">
+      <button id="btnAddSap" class="ghost small">+ empty row</button>
+      <button id="btnCopySap" class="primary">Copy table</button>
+    </div>
+
+    <h2 style="margin-top:18px">Soap Bar</h2>
+    <div class="tblWrap"><table id="tblSoap"></table></div>
+    <div class="btns">
+      <button id="btnAddSoap" class="ghost small">+ empty row</button>
+      <button id="btnCopySoap" class="primary">Copy table</button>
+    </div>
+
+    <div class="btns writebar">
+      <button id="btnWriteBoth" class="primary">📊 Write both tables into Excel</button>
+    </div>
+    <div id="writeMsg" class="msg"></div>
+    <p class="foot">One workbook: the Saponification rows go to "Saponification Packaing" and the Soap Bar rows to "Soap Bar Noodles", each under its own last row, and the No column carries on from the last No already in that sheet. Copy gives one tab separated block, values only. Daily Av% is the average Variance % of the same day and shift, on the first row of the group.</p>
+  </section>
+
+  <section id="dataSec">
+    <h2>Save</h2>
+    <div class="btns">
+      <button id="btnSaveAll" class="primary">Save all</button>
+      <button id="btnClearAll" class="ghost">Clear all data</button>
+    </div>
+    <p class="foot" id="saveNote">Nothing saved yet this session.</p>
+  </section>
+
+  <section id="settingsSec">
+    <details>
+      <summary>Settings</summary>
+      <div class="setRow" style="margin-top:8px">
+        <label>First No. — Saponification <input id="startSap" type="number" min="1" inputmode="numeric" value="1"></label>
+      </div>
+      <div class="setRow">
+        <label>First No. — Soap Bar <input id="startSoap" type="number" min="1" inputmode="numeric" value="1"></label>
+      </div>
+      <div class="setRow">
+        <label>Nominal weight (kg) <input id="nominalIn" type="number" inputmode="decimal" value="1000"></label>
+      </div>
+    </details>
+  </section>
+<div class="modal hidden" id="regionModal">
+  <div class="modalCard">
+    <h3 id="regionTitle">Read an area</h3>
+    <p class="foot" style="margin:0 0 8px">Drag the box over just that field, then press Read this area.</p>
+    <div class="cropWrap" id="regionWrap">
+      <canvas id="regionCanvas"></canvas>
+      <div id="regionBox">
+        <div class="h tl" data-h="tl"></div><div class="h tr" data-h="tr"></div>
+        <div class="h bl" data-h="bl"></div><div class="h br" data-h="br"></div>
+      </div>
+    </div>
+    <div id="regionStatus" class="status hidden"><span id="regionStatusTxt"></span></div>
+    <div class="btns">
+      <button id="regionCancel" class="ghost">Cancel</button>
+      <button id="regionRun" class="primary">Read this area</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+    </div>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <script>
+/* append rows to the last used row of a sheet, leaving existing rows alone */
+function bagAppendRows(XLSX, input, sheetName, rows) {
+  var wb = XLSX.read(new Uint8Array(input), { type: 'array', cellStyles: true, cellNF: true });
+  var ws = wb.Sheets[sheetName];
+  if (!ws) throw new Error('Sheet not found: ' + sheetName);
+  var ref = ws['!ref'] || 'A1';
+  var range = XLSX.utils.decode_range(ref);
+  var last = -1;
+  for (var r = range.e.r; r >= 0; r--) {
+    var a = XLSX.utils.encode_cell({ r: r, c: 1 });
+    var cell = ws[a];
+    if (cell && cell.v !== '' && cell.v != null) { last = r; break; }
+  }
+  var start = last + 1;
+  var r2 = start;
+  rows.forEach(function (row) {
+    row.forEach(function (val, i) {
+      var addr = XLSX.utils.encode_cell({ r: r2, c: 1 + i });
+      var s = val == null ? '' : String(val);
+      if (s === '') { delete ws[addr]; return; }
+      var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+      if (m) {
+        var serial = (Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000;
+        ws[addr] = { t: 'n', v: serial, z: 'dd/mm/yyyy' };
+      } else if (/^-?\d+(\.\d+)?$/.test(s)) {
+        ws[addr] = { t: 'n', v: parseFloat(s) };
+      } else {
+        ws[addr] = { t: 's', v: s };
+      }
+    });
+    r2++;
+  });
+  var endRow = Math.max(range.e.r, r2 - 1);
+  var endCol = Math.max(range.e.c, 9);
+  ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: endRow, c: endCol } });
+  return { bytes: XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellStyles: true }), firstRow: start + 1, count: rows.length };
+}
+
+/* where a sheet ends and what its last No is: the workbook is the authority,
+   never the row count (his Soap Bar sheet has No 255 on row 253) */
+function bagSheetInfo(XLSX, wb, sheetName) {
+  var ws = wb.Sheets[sheetName];
+  if (!ws) return null;
+  var ref = ws['!ref'] || 'A1';
+  var range = XLSX.utils.decode_range(ref);
+  var lastRow = -1, lastNo = 0;
+  for (var r = range.e.r; r >= 0; r--) {
+    var cell = ws[XLSX.utils.encode_cell({ r: r, c: 1 })];
+    if (cell && cell.v !== '' && cell.v != null) { lastRow = r; break; }
+  }
+  for (var r2 = lastRow; r2 >= 0; r2--) {
+    var c2 = ws[XLSX.utils.encode_cell({ r: r2, c: 1 })];
+    var n = c2 ? parseInt(c2.v, 10) : NaN;
+    if (isFinite(n)) { lastNo = n; break; }
+  }
+  return { lastRow: lastRow, lastNo: lastNo, nextRow: lastRow + 1, nextNo: lastNo + 1 };
+}
+
+/* read the sheet numbers without changing anything */
+function bagReadSheets(XLSX, input, sheetNames) {
+  var wb = XLSX.read(new Uint8Array(input), { type: 'array', cellStyles: true, cellNF: true });
+  var out = {};
+  sheetNames.forEach(function (name) {
+    var info = bagSheetInfo(XLSX, wb, name);
+    out[name] = info || { missing: true };
+  });
+  return out;
+}
+
+/* write several blocks into one workbook; each block carries its own sheet and
+   its rows, and the No column is renumbered from that sheet's last No */
+function bagWriteBlocks(XLSX, input, blocks) {
+  var wb = XLSX.read(new Uint8Array(input), { type: 'array', cellStyles: true, cellNF: true });
+  var written = [];
+  blocks.forEach(function (blk) {
+    var ws = wb.Sheets[blk.sheet];
+    if (!ws) throw new Error('Sheet not found: ' + blk.sheet);
+    var info = bagSheetInfo(XLSX, wb, blk.sheet);
+    var range = XLSX.utils.decode_range(ws['!ref'] || 'A1');
+    var r = info.nextRow, no = info.nextNo;
+    blk.rows.forEach(function (row) {
+      row.forEach(function (val, i) {
+        var addr = XLSX.utils.encode_cell({ r: r, c: 1 + i });
+        var s = (i === 0) ? String(no) : (val == null ? '' : String(val));
+        if (s === '') { delete ws[addr]; return; }
+        var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+        if (m) {
+          var serial = (Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000;
+          ws[addr] = { t: 'n', v: serial, z: 'dd/mm/yyyy' };
+        } else if (/^-?\d+(\.\d+)?$/.test(s)) {
+          ws[addr] = { t: 'n', v: parseFloat(s) };
+        } else {
+          ws[addr] = { t: 's', v: s };
+        }
+      });
+      r++; no++;
+    });
+    var endRow = Math.max(range.e.r, r - 1);
+    var endCol = Math.max(range.e.c, 9);
+    ws['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: endRow, c: endCol } });
+    written.push({
+      sheet: blk.sheet, count: blk.rows.length,
+      firstRow: info.nextRow + 1, firstNo: info.nextNo, lastNo: info.nextNo + blk.rows.length - 1,
+      keptLastNo: info.lastNo, keptLastRow: info.lastRow + 1
+    });
+  });
+  return { bytes: XLSX.write(wb, { type: 'array', bookType: 'xlsx', cellStyles: true }), written: written };
+}
+
+/* re-read the bytes that were saved and confirm where each block landed */
+function bagVerifyBlocks(XLSX, bytes, written) {
+  var wb = XLSX.read(new Uint8Array(bytes), { type: 'array' });
+  return written.map(function (w) {
+    var ws = wb.Sheets[w.sheet];
+    if (!ws) return { sheet: w.sheet, ok: false, why: 'sheet missing in the saved file' };
+    var nos = [], ok = true;
+    for (var i = 0; i < w.count; i++) {
+      var cell = ws[XLSX.utils.encode_cell({ r: w.firstRow - 1 + i, c: 1 })];
+      var v = cell ? cell.v : null;
+      nos.push(v);
+      if (String(v) !== String(w.firstNo + i)) ok = false;
+    }
+    var prev = w.keptLastRow > 0 ? ws[XLSX.utils.encode_cell({ r: w.keptLastRow - 1, c: 1 })] : null;
+    var prevOk = !prev || String(prev.v) === String(w.keptLastNo);
+    return { sheet: w.sheet, ok: ok && prevOk, nos: nos, firstRow: w.firstRow, keptLastNo: prev ? prev.v : null };
+  });
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { bagAppendRows: bagAppendRows, bagSheetInfo: bagSheetInfo, bagReadSheets: bagReadSheets, bagWriteBlocks: bagWriteBlocks, bagVerifyBlocks: bagVerifyBlocks };
+
+    </script>
+    <script>
+/* parser.js — reads a printed big-bag label from OCR lines.
+   Pure functions: no DOM, so it can be tested in node.
+   Rule: a field is filled only when its label anchor was found AND the value
+   passes validation AND the source line has usable OCR confidence.
+   Anything else stays empty and is marked for review. Never guessed. */
+(function (global) {
+  'use strict';
+
+  function normMap(raw) {
+    var chars = [], map = [];
+    for (var i = 0; i < raw.length; i++) {
+      var c = raw[i].toUpperCase();
+      if (c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') { chars.push(c); map.push(i); }
+    }
+    return { s: chars.join(''), map: map };
+  }
+
+  function lev(a, b) {
+    var m = a.length, n = b.length, prev = [], cur = [], i, j;
+    if (!m) return n; if (!n) return m;
+    for (j = 0; j <= n; j++) prev[j] = j;
+    for (i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (j = 1; j <= n; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+      var t = prev; prev = cur; cur = t;
+    }
+    return prev[n];
+  }
+
+  function ratio(a, b) {
+    if (!a || !b) return 0;
+    return 1 - lev(a, b) / Math.max(a.length, b.length);
+  }
+
+  // printed labels, with the OCR variants seen in real photos
+  var ANCHORS = [
+    { k: 'batch', pats: ['BATCHNO', 'BATCH'] },
+    { k: 'silo', pats: ['SILONO', 'SILO'] },
+    { k: 'bag', pats: ['BIGBAGNO', 'BIGBAG', 'BICBAG', 'B1GBAG'] },
+    { k: 'orderDate', pats: ['PROCESSORDERDATE', 'PROCESSORDER', 'ORDERDATE'] },
+    { k: 'weight', pats: ['WIGHT', 'WEIGHT'] },
+    { k: 'exp', pats: ['EXPDATE', 'EXPIRYDATE', 'EXPPATE', 'XPATE', 'EXPDAT', 'PPATE', 'EXDATE'] },
+    { k: 'date', pats: ['DATE'] },
+    { k: 'shift', pats: ['SHIFT'] },
+    { k: 'operator', pats: ['OPERATOR'] }
+  ];
+
+  // find the label anchor inside one line, tolerant of OCR damage
+  function bestAnchor(raw) {
+    var nm = normMap(raw), s = nm.s;
+    if (!s) return null;
+    var best = null;
+    for (var ai = 0; ai < ANCHORS.length; ai++) {
+      var a = ANCHORS[ai];
+      for (var pi = 0; pi < a.pats.length; pi++) {
+        var p = a.pats[pi];
+        for (var start = 0; start <= Math.min(8, Math.max(0, s.length - 3)); start++) {
+          for (var w = Math.max(3, p.length - 2); w <= p.length + 2; w++) {
+            if (start + w > s.length) continue;
+            var sub = s.slice(start, start + w);
+            var r = ratio(sub, p);
+            if (r < 0.6) continue;
+            var cand = { key: a.k, score: r, pat: p, endNorm: start + w };
+            if (!best || cand.score > best.score + 0.15 ||
+              (Math.abs(cand.score - best.score) <= 0.15 && cand.pat.length > best.pat.length)) {
+              best = cand;
+            }
+          }
+        }
+      }
+    }
+    if (!best) return null;
+    // a bare "DATE" hit inside a longer label belongs to that label
+    if (best.key === 'date') {
+      var s2 = s;
+      if (/PROCESS|ORDER/.test(s2)) best.key = 'orderDate';
+      else if (/^(EX|XP|PP|%P)/.test(s2)) best.key = 'exp';
+    }
+    // map the normalized end back to a raw index
+    var rawEnd = best.endNorm - 1 < nm.map.length ? nm.map[best.endNorm - 1] : raw.length - 1;
+    best.rest = raw.slice(rawEnd + 1);
+    best.anchorStart = nm.map[0];
+    return best;
+  }
+
+  function clean(s) {
+    return (s || '')
+      .replace(/[()[\]{}|_·•"'`]/g, ' ')
+      .replace(/[:;=~]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  var DATE_RE = /(\d{1,2})\s*[.\-:\/ ]\s*(\d{1,2})\s*[.\-:\/ ]\s*(\d{2,4})/;
+
+  function parseDate(text) {
+    var m = DATE_RE.exec(text || '');
+    if (!m) return null;
+    var d = +m[1], mo = +m[2], y = +m[3];
+    if (y < 100) y += 2000;
+    if (!(d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && y >= 2020 && y <= 2040)) return null;
+    return { d: d, m: mo, y: y, text: pad(d) + '/' + pad(mo) + '/' + y };
+  }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+
+  function parseNum(text) {
+    var m = /(\d{2,4})(?:[.,](\d{1,3}))?/.exec(text || '');
+    if (!m) return null;
+    var v = parseFloat(m[1] + (m[2] ? '.' + m[2] : ''));
+    if (!isFinite(v)) return null;
+    return v;
+  }
+
+  // per-field validators: return a cleaned value or null
+  var VALID = {
+    date: function (t) { var d = parseDate(t); return d ? d.text : null; },
+    exp: function (t) { var d = parseDate(t); return d ? d.text : null; },
+    orderDate: function (t) { var d = parseDate(t); return d ? d.text : null; },
+    weight: function (t) {
+      var v = parseNum(t);
+      if (v === null || v < 100 || v > 5000) return null;
+      return trimNum(v);
+    },
+    bag: function (t) {
+      var m = /\b(\d{1,4})\b/.exec(t || '');
+      if (!m) return null;
+      var v = +m[1];
+      if (!(v >= 1 && v <= 9999)) return null;
+      return String(v);
+    },
+    silo: function (t) {
+      var m = /\b([A-Z0-9]{1,2})\b/.exec((t || '').toUpperCase());
+      if (!m) return null;
+      if (/^\d+$/.test(m[1])) return m[1];
+      if (/^[A-Z]$/.test(m[1]) || /^[A-Z]\d$/.test(m[1])) return m[1];
+      return null;
+    },
+    shift: function (t) { return resolveShift(t); },
+    batch: function (t) {
+      var m = /\b([A-Z0-9]{1,8})\b/.exec((t || '').toUpperCase());
+      if (!m) return null;
+      return m[1];
+    },
+    operator: function (t) {
+      var m = /([A-Z][A-Z'\-]{2,20}(?:\s+[A-Z][A-Z'\-]{1,20}){0,3})/.exec((t || '').toUpperCase());
+      if (!m) return null;
+      if (/^(NO|DATE|SHIFT|BATCH|SILO|BIG|BAG|EXP|OPERATOR|THE|AND)$/.test(m[1])) return null;
+      if ((m[1].match(/[A-Z]/g) || []).length < 3) return null;
+      return m[1];
+    }
+  };
+
+  function trimNum(v) {
+    var r = Math.round(v * 1000) / 1000;
+    return String(r);
+  }
+
+  // A, B or C only. Single-glyph OCR (and handwriting) confusions are mapped,
+  // accepted only when one of the three wins clearly.
+  var SHIFT_MAP = {
+    A: ['A', '4', 'H', '^', 'Λ'],
+    B: ['B', '8', '6', '13', 'ß', '3'],
+    C: ['C', 'G', 'E', '€', '(', '[', '{', 'e']
+  };
+  function resolveShift(text) {
+    var s = (text || '').toUpperCase()
+      .replace(/€/g, 'E').replace(/Λ/g, 'A').replace(/ß/g, 'B').replace(/[ıİ]/g, 'I');
+    var toks = s.split(/[^A-Z0-9]+/).filter(Boolean);
+    var score = { A: 0, B: 0, C: 0 };
+    var letters = ['A', 'B', 'C'];
+    for (var i = 0; i < toks.length; i++) {
+      var tk = toks[i];
+      if (tk.length > 2) continue;           // a word like "ALL" is not a shift glyph
+      for (var li = 0; li < letters.length; li++) {
+        var L = letters[li];
+        if (tk === L) score[L] = Math.max(score[L], 1);
+        else if (SHIFT_MAP[L].indexOf(tk) >= 0) score[L] = Math.max(score[L], 0.75);
+        else if (tk.length === 1 && ratio(tk, L) >= 0.5) score[L] = Math.max(score[L], 0.4);
+      }
+    }
+    var best = null, second = 0;
+    for (var k = 0; k < letters.length; k++) {
+      var L2 = letters[k];
+      if (best === null || score[L2] > score[best]) { second = best === null ? 0 : score[best]; best = L2; }
+      else if (score[L2] > second) second = score[L2];
+    }
+    if (best && score[best] >= 0.7 && (score[best] - second) >= 0.3) return best;
+    return null;
+  }
+
+  /* ---------- constraint driven scanning ----------
+     These labels are printed the same way every time, but photos of them are not.
+     So: find every plausible number / date / letter, then keep only the ones that
+     make sense for the field (weight 950-1050, shift A/B/C, dates as dates). */
+
+  function digitize(tok) {
+    return tok
+      .replace(/[OoQ]/g, '0').replace(/[lI|!]/g, '1').replace(/[Ss]/g, '5')
+      .replace(/[Bb]/g, '8').replace(/[Zz]/g, '2').replace(/[Gg]/g, '6')
+      .replace(/[Tt]/g, '7').replace(/[Aa]/g, '4');
+  }
+
+  function numberOf(tok) {
+    var t = digitize(tok).replace(/[^0-9.,]/g, '');
+    if (!t) return null;
+    t = t.replace(/,/g, '.');
+    var m = /^(\d{1,5})(?:\.(\d{1,2}))?$/.exec(t);
+    if (!m) return null;
+    return parseFloat(m[1] + (m[2] ? '.' + m[2] : ''));
+  }
+
+  function scan(lines) {
+    var out = { weights: [], dates: [], bags: [], bagLine: -1, siloLine: -1 };
+    for (var i = 0; i < lines.length; i++) {
+      var raw = lines[i].text || '';
+      var a = bestAnchor(raw);
+      if (a && a.key === 'bag' && out.bagLine < 0) out.bagLine = i;
+      if (a && a.key === 'silo' && out.siloLine < 0) out.siloLine = i;
+
+      var re = /(\d{1,2})\s*[.\-:\/ ]\s*(\d{1,2})\s*[.\-:\/ ]\s*(\d{2,4})/g, m;
+      while ((m = re.exec(raw)) !== null) {
+        var d = +m[1], mo = +m[2], y = +m[3];
+        if (y < 100) y += 2000;
+        if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12 && y >= 2020 && y <= 2040) {
+          var txt = pad(d) + '/' + pad(mo) + '/' + y;
+          if (!out.dates.some(function (x) { return x.text === txt; })) {
+            out.dates.push({ d: d, m: mo, y: y, text: txt, line: i });
+          }
+        }
+      }
+
+      var toks = raw.split(/\s+/).filter(Boolean);
+      for (var t = 0; t < toks.length; t++) {
+        var tk = toks[t].replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+        if (!tk || tk.length > 7) continue;
+        var n = numberOf(tk);
+        if (n !== null) {
+          if (n >= 950 && n <= 1050) out.weights.push({ v: n, line: i, tok: tk, conf: lines[i].conf || 0 });
+          else if (/^\d{1,3}$/.test(digitize(tk).replace(/[^0-9]/g, ''))) out.bags.push({ v: n, line: i, tok: tk, conf: lines[i].conf || 0 });
+        }
+      }
+    }
+    return out;
+  }
+
+  function fillFromScan(fields, sc, lines) {
+    if (!fields.weight.value) {
+      var ws = [];
+      sc.weights.forEach(function (w) { if (!ws.some(function (x) { return x.v === w.v; })) ws.push(w); });
+      if (ws.length === 1) {
+        fields.weight.value = trimNum(ws[0].v);
+        fields.weight.status = 'check';
+        fields.weight.note = 'الرقم ده من الصورة نفسها (ممكن يكون شاشة الميزان) — راجعه';
+      } else if (ws.length > 1) {
+        fields.weight.status = 'check';
+        fields.weight.candidates = ws.map(function (w) { return trimNum(w.v); });
+        fields.weight.note = 'في أكتر من رقم في مدى الوزن — اختار الصح';
+      }
+    }
+
+    if (sc.dates.length >= 2) {
+      var sorted = sc.dates.slice().sort(function (a, b) { return (a.y - b.y) || (a.m - b.m) || (a.d - b.d); });
+      var late = sorted[sorted.length - 1];
+      // the packing / process date sits within a year of the expiry; a date far
+      // earlier is an OCR misread of a digit, not a real date
+      var lm = late.y * 12 + late.m;
+      var near = sorted.filter(function (x) { return (lm - (x.y * 12 + x.m)) <= 18 && x.text !== late.text; });
+      var early = near.length ? near[0] : sorted[0];
+      if (late.text !== early.text) { fields.exp.value = late.text; fields.exp.status = 'ok'; fields.exp.note = ''; }
+      fields.date.value = early.text; fields.date.status = 'ok'; fields.date.note = '';
+      fields.orderDate.value = early.text; fields.orderDate.status = 'ok'; fields.orderDate.note = '';
+    } else if (sc.dates.length === 1) {
+      if (!fields.date.value && !fields.date.candidates) fields.date.candidates = [sc.dates[0].text];
+      if (!fields.exp.value && !fields.exp.candidates) fields.exp.candidates = [sc.dates[0].text];
+    }
+
+    if (!fields.bag.value && sc.bags.length) {
+      var cands = sc.bags.slice();
+      if (sc.bagLine >= 0) cands.sort(function (a, b) { return Math.abs(a.line - sc.bagLine) - Math.abs(b.line - sc.bagLine); });
+      var distinct = [];
+      cands.forEach(function (c) { if (!distinct.some(function (x) { return x.v === c.v; })) distinct.push(c); });
+      if (distinct.length === 1) {
+        fields.bag.value = String(distinct[0].v);
+      } else {
+        fields.bag.candidates = distinct.slice(0, 4).map(function (c) { return String(c.v); });
+        fields.bag.note = 'في أكتر من رقم ممكن يكون رقم الشيكارة — اختار الصح';
+      }
+    }
+
+    if (!fields.silo.value && sc.siloLine >= 0) {
+      var l = lines[sc.siloLine].text || '';
+      var mm = /(?:^|[^A-Za-z0-9])([ABC])(?:$|[^A-Za-z0-9])/.exec(l.toUpperCase());
+      if (mm) { fields.silo.value = mm[1]; fields.silo.status = 'ok'; }
+    }
+  }
+
+  /* one small crop, one field */
+  function readRegion(text, key) {
+    var lines = (text || '').split(/\r?\n/).map(function (t) { return { text: t, conf: 80 }; });
+    var c0 = clean(text);
+    var res = { value: '', candidates: [], raw: text };
+    if (key === 'weight') {
+      var ws = [];
+      lines.forEach(function (l) {
+        l.text.split(/\s+/).forEach(function (tk) {
+          var n = numberOf(tk);
+          if (n !== null && n >= 950 && n <= 1050 && ws.indexOf(n) < 0) ws.push(n);
+        });
+      });
+      if (ws.length === 1) res.value = trimNum(ws[0]);
+      else if (ws.length > 1) res.candidates = ws.map(trimNum);
+    } else if (key === 'shift') {
+      res.value = resolveShift(c0) || resolveShift(text.replace(/[^A-Za-z0-9 ]/g, ' ')) || '';
+    } else if (key === 'bag') {
+      var nums = [];
+      (c0.match(/\b\d{1,3}\b/g) || []).forEach(function (x) { if (nums.indexOf(x) < 0) nums.push(x); });
+      if (nums.length === 1) res.value = nums[0];
+      else if (nums.length > 1) res.candidates = nums.slice(0, 4);
+    } else if (key === 'silo') {
+      var mm = /(?:^|[^A-Za-z0-9])([ABC])(?:$|[^A-Za-z0-9])/.exec((text || '').toUpperCase());
+      res.value = mm ? mm[1] : '';
+    } else if (key === 'date' || key === 'exp' || key === 'orderDate') {
+      var ds = [];
+      lines.forEach(function (l) {
+        var d = parseDate(l.text);
+        if (d && ds.indexOf(d.text) < 0) ds.push(d.text);
+      });
+      if (ds.length === 1) res.value = ds[0];
+      else if (ds.length > 1) {
+        ds.sort(function (a, b) {
+          var A = asDate(a), B = asDate(b);
+          return (A.y - B.y) || (A.m - B.m) || (A.d - B.d);
+        });
+        res.value = (key === 'exp') ? ds[ds.length - 1] : ds[0];
+        res.candidates = ds;
+      }
+    } else {
+      res.value = c0.replace(/\s+/g, ' ').trim().slice(0, 40);
+    }
+    return res;
+  }
+
+  var KEYS = ['date', 'shift', 'bag', 'silo', 'batch', 'weight', 'exp', 'orderDate', 'operator'];
+
+  /* lines: [{text, conf, words:[{text,conf}]}] -> { fields:{k:{value,raw,conf,status}}, header, nominal } */
+  function parse(lines) {
+    var marks = []; // {key, score, lineIdx, rest, conf}
+    var i, j;
+    for (i = 0; i < lines.length; i++) {
+      var a = bestAnchor(lines[i].text);
+      if (a) {
+        marks.push({ key: a.key, score: a.score, lineIdx: i, rest: a.rest, conf: lines[i].conf || 0, text: lines[i].text });
+      }
+    }
+
+    var fields = {};
+    for (i = 0; i < KEYS.length; i++) {
+      fields[KEYS[i]] = { value: '', raw: '', conf: 0, status: 'empty', source: '' };
+    }
+
+    function usedAsValue(idx, key) {
+      // a line that is itself a label line must not feed another field's value
+      for (var m = 0; m < marks.length; m++) if (marks[m].lineIdx === idx && marks[m].key !== key) return true;
+      return false;
+    }
+
+    for (i = 0; i < marks.length; i++) {
+      var mk = marks[i];
+      var f = fields[mk.key];
+      if (f.value) continue; // first good hit wins
+      var got = null, gotRaw = '', gotConf = mk.conf;
+
+      // 1) value on the same line after the label
+      var cand = clean(mk.rest);
+      if (cand) {
+        var v = VALID[mk.key](cand);
+        if (v !== null) { got = v; gotRaw = mk.text; }
+      }
+      // 2) value printed on the next line(s), inside the bracket area
+      if (got === null && mk.key !== 'operator') {
+        for (j = mk.lineIdx + 1; j < Math.min(lines.length, mk.lineIdx + 3); j++) {
+          if (usedAsValue(j, mk.key)) break;
+          var t2 = clean(lines[j].text);
+          if (!t2) continue;
+          var v2 = VALID[mk.key](t2);
+          if (v2 !== null) {
+            got = v2; gotRaw = mk.text + ' ⏎ ' + lines[j].text;
+            gotConf = Math.min(mk.conf, lines[j].conf || 0);
+            break;
+          }
+        }
+      }
+
+      if (got === null) {
+        f.status = 'check';
+        f.raw = (mk.text || '') + (mk.rest && clean(mk.rest) ? ' → ' + clean(mk.rest) : '');
+        continue;
+      }
+
+      var confident = mk.score >= 0.62 && gotConf >= 40;
+      f.value = confident ? got : '';
+      f.candidate = confident ? '' : got; // offered as a one-tap suggestion, never auto-filled
+      f.status = confident ? 'ok' : 'check';
+      f.conf = Math.round(mk.score * 100);
+      f.raw = gotRaw;
+    }
+
+    // header line -> product + nominal weight ("1 X 1000 KG")
+    var header = '', nominal = '';
+    for (i = 0; i < lines.length; i++) {
+      var t = lines[i].text || '';
+      if (/KG/.test(t.toUpperCase()) && /(X|TFM|PKOL|\d{3,4})/.test(t.toUpperCase()) && !bestAnchor(t)) {
+        header = t.trim();
+        var nm = /(?:X\s*)?(\d{3,4})\s*K\s*G/.exec(t.toUpperCase());
+        if (nm) nominal = nm[1];
+        break;
+      }
+    }
+    var product = '';
+    if (header) {
+      product = header.replace(/\s*(?:TFM|PKOL|pkol).*$/i, '').replace(/\s+/g, ' ').trim();
+    }
+
+    // ---- cross checks: a misread digit must not slip through as a "clean" field
+    var nm = parseFloat(nominal || '1000');
+    var wf = fields.weight;
+    if (wf.value && isFinite(nm) && Math.abs(parseFloat(wf.value) - nm) > nm * 0.1) {
+      wf.candidate = wf.value; wf.value = ''; wf.status = 'check';
+      wf.note = 'الوزن بعيد عن الوزن الاسمي (' + nominal + ' كجم)';
+    }
+    fillFromScan(fields, scan(lines), lines);
+    if (fields.bag.value) {
+      fields.bag.status = 'check';
+      fields.bag.note = 'رقم الشيكارة مكتوب بإيد على اللابل — راجعه قبل النسخ';
+    }
+    var dd = asDate(fields.date.value), de = asDate(fields.exp.value);
+    if (dd && de) {
+      var months = (de.y - dd.y) * 12 + (de.m - dd.m);
+      if (months < 0) {
+        ['date', 'exp'].forEach(function (k) {
+          var f = fields[k];
+          f.candidate = f.value; f.value = ''; f.status = 'check';
+          f.note = 'التاريخ وتاريخ الانتهاء مش متوافقين، راجعهم';
+        });
+      }
+    }
+    return { fields: fields, header: header, product: product, nominal: nominal, markCount: marks.length };
+  }
+
+  function asDate(s) {
+    var m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s || '');
+    return m ? { d: +m[1], m: +m[2], y: +m[3] } : null;
+  }
+
+  /* build the tab separated row that matches his Excel sheets */
+  function s(v) { return v == null ? '' : String(v); }
+
+  function buildRow(vals, opts) {
+    opts = opts || {};
+    var mode = opts.mode === 'soap' ? 'soap' : 'sap';
+    var nominal = parseFloat(opts.nominal || '1000');
+    if (!isFinite(nominal) || nominal <= 0) nominal = 1000;
+    var w = parseFloat(vals.weight);
+    var hasW = isFinite(w) && s(vals.weight) !== '';
+    var vKg = hasW ? trimNum(w - nominal) : '';
+    var vPct = hasW ? trimNum((w - nominal) / nominal * 100) : '';
+    var bagNo = vals.bag ? 'B' + s(vals.bag).replace(/^B/i, '') : '';
+    var cols;
+    if (mode === 'soap') {
+      // No | weighting date | Shift | Bag No | Packing date | Actual net wt | Variance Kg | Variance %
+      cols = [s(opts.no), s(vals.weightDate), s(vals.shift), bagNo, s(vals.date), s(vals.weight), vKg, vPct];
+    } else {
+      // No | Packing date | Shift | Bag No | Actual net wt | Variance Kg | Variance %
+      cols = [s(opts.no), s(vals.packDate || vals.date), s(vals.shift), bagNo, s(vals.weight), vKg, vPct];
+    }
+    return { mode: mode, cols: cols, text: cols.join('\t'), varianceKg: vKg, variancePct: vPct, bagNo: bagNo };
+  }
+
+  /* rows: [{cols:[...], dateKey, shift, variancePct}] -> tab separated lines.
+     Daily Av% goes on the first row of each (day, shift) group, like the sheet. */
+  function buildBlock(rows, mode) {
+    var key = function (r) { return s(r.dateKey) + '|' + s(r.shift); };
+    var groups = {}, order = [];
+    rows.forEach(function (r) {
+      var k = key(r);
+      if (!groups[k]) { groups[k] = []; order.push(k); }
+      groups[k].push(r);
+    });
+    var lines = [];
+    rows.forEach(function (r) {
+      var g = groups[key(r)];
+      var av = '';
+      if (g[0] === r) {
+        var p = g.map(function (x) { return parseFloat(x.variancePct); }).filter(function (v) { return isFinite(v); });
+        if (p.length) av = trimNum(p.reduce(function (a, b) { return a + b; }, 0) / p.length);
+      }
+      lines.push(r.cols.concat([av]).join('\t'));
+    });
+    return lines;
+  }
+
+  function header(mode) {
+    if (mode === 'soap') {
+      return ['No', 'weighting date', 'Shift', 'Bag No', 'Packing date', 'Actual net wt ,kg', 'Variance ,Kg', 'Variance ,%', 'Daily Av%'].join('\t');
+    }
+    return ['No', 'Packing date', 'Shift', 'Bag No', 'Actual net wt ,kg', 'Variance ,Kg', 'Variance ,%', 'Daily Av%'].join('\t');
+  }
+
+  var API = {
+    parse: parse, buildRow: buildRow, buildBlock: buildBlock, header: header, trimNum: trimNum,
+    parseDate: parseDate, bestAnchor: bestAnchor, readRegion: readRegion, KEYS: KEYS
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = API;
+  global.BagParser = API;
+})(typeof window !== 'undefined' ? window : globalThis);
+
+    </script>
+    <script>
+/* app.js — Bag Label OCR: photos -> OCR -> editable tables that mirror the sheet. */
+(function () {
+  'use strict';
+  var P = window.BagParser;
+  var $ = function (id) { return document.getElementById(id); };
+  var clamp = function (v, a, b) { return v < a ? a : (v > b ? b : v); };
+
+  var ROW_FIELDS = {
+    sap: [
+      { k: 'packDate', label: 'Packing date', hint: 'DD/MM/YYYY' },
+      { k: 'shift', label: 'Shift', hint: 'A / B / C', shiftChips: true },
+      { k: 'bag', label: 'Bag No (Big Bag No)', hint: '86', inputmode: 'numeric' },
+      { k: 'weight', label: 'Actual net wt (kg)', hint: '1000', inputmode: 'decimal' }
+    ],
+    soap: [
+      { k: 'weightDate', label: 'weighting date', hint: 'DD/MM/YYYY' },
+      { k: 'shift', label: 'Shift', hint: 'A / B / C', shiftChips: true },
+      { k: 'bag', label: 'Bag No (Big Bag No)', hint: '86', inputmode: 'numeric' },
+      { k: 'date', label: 'Packing date (from the label)', hint: 'DD/MM/YYYY' },
+      { k: 'weight', label: 'Actual net wt (kg)', hint: '1000', inputmode: 'decimal' }
+    ]
+  };
+  var EXTRA_FIELDS = [
+    { k: 'silo', label: 'Silo No', hint: 'B' },
+    { k: 'batch', label: 'Batch No', hint: '' },
+    { k: 'exp', label: 'Exp. Date', hint: 'DD/MM/YYYY' },
+    { k: 'orderDate', label: 'Process order date', hint: 'DD/MM/YYYY' },
+    { k: 'operator', label: 'Operator', hint: '' }
+  ];
+  var MODE_NAME = { sap: 'Saponification', soap: 'Soap Bar' };
+
+  var COLS = {
+    sap: [
+      { k: 'no', h: 'No', type: 'num' },
+      { k: 'a', h: 'Packing date', type: 'text' },
+      { k: 'shift', h: 'Shift', type: 'select' },
+      { k: 'bag', h: 'Bag No', type: 'text' },
+      { k: 'weight', h: 'Actual net wt ,kg', type: 'text' },
+      { calc: 'vKg', h: 'Variance ,Kg' },
+      { calc: 'vPct', h: 'Variance ,%' },
+      { calc: 'av', h: 'Daily Av%' }
+    ],
+    soap: [
+      { k: 'no', h: 'No', type: 'num' },
+      { k: 'a', h: 'weighting date', type: 'text' },
+      { k: 'shift', h: 'Shift', type: 'select' },
+      { k: 'bag', h: 'Bag No', type: 'text' },
+      { k: 'b', h: 'Packing date', type: 'text' },
+      { k: 'weight', h: 'Actual net wt ,kg', type: 'text' },
+      { calc: 'vKg', h: 'Variance ,Kg' },
+      { calc: 'vPct', h: 'Variance ,%' },
+      { calc: 'av', h: 'Daily Av%' }
+    ]
+  };
+
+  var items = [];
+  var rows = { sap: [], soap: [] };
+  var activeId = null;
+  var defaultMode = null;
+  var busy = false;
+  var settings = { startNo: { sap: 1, soap: 1 }, nominal: '1000', mode: null };
+
+  function today() {
+    var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
+  }
+  /* the working day runs through shift C: 00:00-07:55 still belongs to yesterday */
+  function effectiveDay() {
+    var d = new Date();
+    var h = d.getHours(), m = d.getMinutes();
+    if (h < 7 || (h === 7 && m <= 55)) d.setDate(d.getDate() - 1);
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
+  }
+
+  /* label date == the day he is recording -> Saponification, otherwise Soap Bar */
+  function classifyItem(it) {
+    if (it.modeLocked) return;
+    var lab = (it.vals || {}).date || '';
+    if (!lab) {
+      it.mode = null;
+      it.reason = 'Label date not read — pick the sheet';
+      return;
+    }
+    var day = effectiveDay();
+    if (lab === day) {
+      it.mode = 'sap';
+      it.reason = 'Same day as the shift C group (' + day + ') → Saponification';
+    } else {
+      it.mode = 'soap';
+      it.reason = 'Label date ' + lab + ' is not the current group (' + day + ') → Soap Bar';
+    }
+  }
+
+  function nominalVal() {
+    var v = parseFloat(($('nominalIn') && $('nominalIn').value) || settings.nominal || '1000');
+    return isFinite(v) && v > 0 ? v : 1000;
+  }
+  function byId(id) { for (var i = 0; i < items.length; i++) if (items[i].id === id) return items[i]; return null; }
+  function active() { return byId(activeId); }
+  function uid() { return 'r' + Date.now() + '_' + Math.round(Math.random() * 1e6); }
+
+  /* ---------- storage ---------- */
+  function loadStore() {
+    try {
+      var s = JSON.parse(localStorage.getItem('baglabel.settings.v4') || '{}');
+      if (s.startNo) settings.startNo = { sap: s.startNo.sap || 1, soap: s.startNo.soap || 1 };
+      if (s.nominal) settings.nominal = s.nominal;
+      if (s.mode !== undefined) defaultMode = s.mode || null;
+      var r = JSON.parse(localStorage.getItem('baglabel.rows.v4') || '{}');
+      if (r && r.sap && r.soap) rows = r;
+    } catch (e) { }
+  }
+  function saveSettings() {
+    settings.mode = defaultMode;
+    try { localStorage.setItem('baglabel.settings.v4', JSON.stringify(settings)); } catch (e) { }
+  }
+  function saveRows() { try { localStorage.setItem('baglabel.rows.v4', JSON.stringify(rows)); } catch (e) { } }
+
+  /* ---------- photos ---------- */
+  function loadImg(file) {
+    return new Promise(function (res) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { res({ img: img, url: url }); };
+      img.onerror = function () { res(null); };
+      img.src = url;
+    });
+  }
+  function margin(img, m) {
+    var w = img.width, h = img.height;
+    return { x: Math.round(w * m), y: Math.round(h * m), w: Math.round(w * (1 - 2 * m)), h: Math.round(h * (1 - 2 * m)) };
+  }
+
+  function addFiles(files) {
+    var arr = Array.prototype.slice.call(files || []);
+    if (!arr.length) return;
+    $('queue').classList.remove('hidden');
+    setStatus('Loading photos…', 0.02);
+    Promise.all(arr.map(loadImg)).then(function (res) {
+      var added = 0;
+      res.forEach(function (r, i) {
+        if (!r) { toast('Cannot open ' + (arr[i].name || 'photo')); return; }
+        items.push({
+          id: 'p' + Date.now() + '_' + added, name: arr[i].name || ('photo ' + (items.length + 1)),
+          url: r.url, img: r.img, crop: margin(r.img, 0.05), rot: 0,
+          mode: defaultMode || null, status: 'pending', vals: {}, parsed: null, err: '',
+          lastText: '', rowId: null
+        });
+        added++;
+      });
+      renderQueue();
+      processQueue();
+    });
+  }
+
+  /* ---------- tesseract ---------- */
+  var worker = null;
+  function setStatus(txt, p) {
+    $('status').classList.remove('hidden');
+    $('statusTxt').textContent = txt;
+    $('barFill').style.width = Math.round((p || 0) * 100) + '%';
+  }
+  function getWorker() {
+    if (worker) return Promise.resolve(worker);
+    if (typeof Tesseract === 'undefined') return Promise.reject(new Error('OCR engine not loaded — open the page once with internet'));
+    setStatus('Loading the OCR engine…', 0.05);
+    return Tesseract.createWorker('eng', 1, {
+      logger: function (m) {
+        if (m.status === 'recognizing text') setStatus('Reading the label…', 0.3 + (m.progress || 0) * 0.6);
+        else setStatus('Loading the OCR engine…', 0.03 + (m.progress || 0) * 0.2);
+      }
+    }).then(function (w) { worker = w; return w; });
+  }
+
+  function linesFrom(data) {
+    var lines = [];
+    if (data.blocks) {
+      for (var b = 0; b < data.blocks.length; b++) {
+        var paras = data.blocks[b].paragraphs || [];
+        for (var p = 0; p < paras.length; p++) {
+          var ls = paras[p].lines || [];
+          for (var l = 0; l < ls.length; l++) {
+            var ln = ls[l];
+            if (!ln.text || !ln.text.trim()) continue;
+            var words = (ln.words || []).filter(function (w) { return w.text && w.text.trim() && w.bbox; });
+            var bb = ln.bbox || (words.length ? {
+              x0: Math.min.apply(null, words.map(function (w) { return w.bbox.x0; })),
+              y0: Math.min.apply(null, words.map(function (w) { return w.bbox.y0; })),
+              x1: Math.max.apply(null, words.map(function (w) { return w.bbox.x1; })),
+              y1: Math.max.apply(null, words.map(function (w) { return w.bbox.y1; }))
+            } : null);
+            if (!bb) continue;
+            lines.push({ text: ln.text.trim(), conf: ln.confidence || 0, bbox: bb, words: words });
+          }
+        }
+      }
+    }
+    if (!lines.length) {
+      var out = [];
+      (data.text || '').split(/\r?\n/).forEach(function (t) { if (t.trim()) out.push({ text: t, conf: data.confidence || 0, words: [] }); });
+      return out;
+    }
+    var hs = lines.map(function (l) { return l.bbox.y1 - l.bbox.y0; }).sort(function (a, b) { return a - b; });
+    var medH = hs[Math.floor(hs.length / 2)] || 20;
+    lines.sort(function (a, b) { return a.bbox.y0 - b.bbox.y0; });
+    var outLines = [];
+    lines.forEach(function (ln) {
+      var cy = (ln.bbox.y0 + ln.bbox.y1) / 2;
+      var prev = outLines[outLines.length - 1];
+      if (prev) {
+        var pcy = (prev.bbox.y0 + prev.bbox.y1) / 2;
+        if (Math.abs(cy - pcy) <= Math.max(4, medH * 0.45)) {
+          var ws = (prev.words || []).concat(ln.words || []);
+          if (ws.length) {
+            ws.sort(function (a, b) { return a.bbox.x0 - b.bbox.x0; });
+            prev.text = ws.map(function (w) { return w.text; }).join(' ');
+            prev.conf = ws.reduce(function (a, w) { return a + (w.confidence || 0); }, 0) / ws.length;
+          } else {
+            prev.text = prev.bbox.x0 <= ln.bbox.x0 ? prev.text + ' ' + ln.text : ln.text + ' ' + prev.text;
+            prev.conf = Math.min(prev.conf, ln.conf);
+          }
+          prev.words = ws;
+          prev.bbox = {
+            x0: Math.min(prev.bbox.x0, ln.bbox.x0), y0: Math.min(prev.bbox.y0, ln.bbox.y0),
+            x1: Math.max(prev.bbox.x1, ln.bbox.x1), y1: Math.max(prev.bbox.y1, ln.bbox.y1)
+          };
+          return;
+        }
+      }
+      outLines.push({ text: ln.text, conf: ln.conf, bbox: ln.bbox, words: ln.words });
+    });
+    return outLines;
+  }
+
+  function countOk(fields) {
+    var n = 0;
+    P.KEYS.forEach(function (k) { if (fields[k] && fields[k].value) n++; });
+    return n;
+  }
+  function mergeParse(a, b) {
+    var out = { fields: {}, header: a.header || b.header, product: a.product || b.product, nominal: a.nominal || b.nominal };
+    P.KEYS.forEach(function (k) {
+      var fa = a.fields[k], fb = b.fields[k];
+      out.fields[k] = Object.assign({}, (fb && fb.value) ? fb : fa);
+    });
+    return out;
+  }
+
+  /* ---------- image prep ---------- */
+  function extractFrom(item, opts) {
+    opts = opts || {};
+    var c = item.crop, rad = item.rot * Math.PI / 180;
+    var cw = Math.abs(c.w * Math.cos(rad)) + Math.abs(c.h * Math.sin(rad));
+    var ch = Math.abs(c.w * Math.sin(rad)) + Math.abs(c.h * Math.cos(rad));
+    var base = document.createElement('canvas');
+    base.width = Math.max(1, Math.round(cw)); base.height = Math.max(1, Math.round(ch));
+    var b = base.getContext('2d');
+    b.fillStyle = '#fff'; b.fillRect(0, 0, base.width, base.height);
+    b.imageSmoothingEnabled = true; b.imageSmoothingQuality = 'high';
+    b.translate(base.width / 2, base.height / 2);
+    b.rotate(rad);
+    b.drawImage(item.img, c.x, c.y, c.w, c.h, -c.w / 2, -c.h / 2, c.w, c.h);
+
+    var target = clamp(2000 / Math.max(cw, ch), 1, 5);
+    var cur = base, s = 1;
+    while (s * 2 <= target + 1e-6) {
+      var nx = document.createElement('canvas');
+      nx.width = Math.round(cur.width * 2); nx.height = Math.round(cur.height * 2);
+      var nctx = nx.getContext('2d');
+      nctx.imageSmoothingEnabled = true; nctx.imageSmoothingQuality = 'high';
+      nctx.drawImage(cur, 0, 0, nx.width, nx.height);
+      cur = nx; s *= 2;
+    }
+    if (s < target - 0.05) {
+      var fx = document.createElement('canvas');
+      fx.width = Math.round(cur.width * (target / s)); fx.height = Math.round(cur.height * (target / s));
+      var fctx = fx.getContext('2d');
+      fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
+      fctx.drawImage(cur, 0, 0, fx.width, fx.height);
+      cur = fx;
+    }
+    enhance(cur, opts.contrast === undefined ? 0.02 : opts.contrast);
+    return cur;
+  }
+
+  function enhance(canvas, cut) {
+    if (cut === 0) return;
+    var ctx = canvas.getContext('2d'), id, d, i;
+    try { id = ctx.getImageData(0, 0, canvas.width, canvas.height); } catch (e) { return; }
+    d = id.data;
+    var hist = new Uint32Array(256), total = d.length / 4;
+    for (i = 0; i < d.length; i += 4) {
+      var g = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
+      d[i] = d[i + 1] = d[i + 2] = g; hist[g]++;
+    }
+    var lo = 0, hi = 255, acc = 0, p2 = total * (cut || 0.01);
+    for (i = 0; i < 256; i++) { acc += hist[i]; if (acc >= p2) { lo = i; break; } }
+    acc = 0;
+    for (i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= p2) { hi = i; break; } }
+    if (hi - lo < 10) { lo = 0; hi = 255; }
+    var lut = new Uint8Array(256);
+    for (i = 0; i < 256; i++) lut[i] = clamp(Math.round((i - lo) / (hi - lo) * 255), 0, 255);
+    for (i = 0; i < d.length; i += 4) { var v = lut[d[i]]; d[i] = d[i + 1] = d[i + 2] = v; }
+    ctx.putImageData(id, 0, 0);
+  }
+
+  function fallbackBoxes(img) {
+    var W = img.width, H = img.height;
+    return [
+      { x: Math.round(W * 0.15), y: Math.round(H * 0.30), w: Math.round(W * 0.70), h: Math.round(H * 0.45) },
+      { x: Math.round(W * 0.02), y: Math.round(H * 0.45), w: Math.round(W * 0.96), h: Math.round(H * 0.45) },
+      { x: Math.round(W * 0.20), y: Math.round(H * 0.35), w: Math.round(W * 0.60), h: Math.round(H * 0.30) }
+    ];
+  }
+
+  function readItem(item) {
+    var canvas;
+    try { canvas = extractFrom(item); } catch (e) { return Promise.reject(new Error('Problem with the photo')); }
+    return getWorker().then(function (w) {
+      return w.setParameters({ tessedit_pageseg_mode: '6' }).then(function () {
+        return w.recognize(canvas, {}, { blocks: true });
+      }).then(function (r) {
+        var ls = linesFrom(r.data);
+        item.lastText = ls.map(function (l) { return l.text; }).join('\n');
+        var parsed = P.parse(ls);
+        if (!parsed.fields.bag.value && !parsed.fields.weight.value) {
+          var boxes = fallbackBoxes(item.img), tried = 0;
+          var chain = Promise.resolve(parsed);
+          boxes.forEach(function (bx) {
+            chain = chain.then(function (best) {
+              if (best.fields.bag.value || best.fields.weight.value || tried >= 3) return best;
+              tried++;
+              var saved = item.crop;
+              item.crop = bx;
+              var cv2 = extractFrom(item);
+              item.crop = saved;
+              return w.setParameters({ tessedit_pageseg_mode: '6' }).then(function () {
+                return w.recognize(cv2, {}, { blocks: true });
+              }).then(function (rr) {
+                var ls2 = linesFrom(rr.data);
+                var p2 = P.parse(ls2);
+                item.lastText += '\n--- crop ' + tried + ' ---\n' + ls2.map(function (l) { return l.text; }).join('\n');
+                return countOk(p2.fields) > countOk(best.fields) ? p2 : best;
+              }).catch(function () { return best; });
+            });
+          });
+          return chain.then(function (best) { return afterCrops(best, w, canvas); });
+        }
+        if (countOk(parsed.fields) < 4) return afterCrops(parsed, w, canvas);
+        return parsed;
+      });
+    }).then(function (parsed) {
+      applyParsed(item, parsed);
+    }).catch(function (e) {
+      item.status = 'fail';
+      item.err = (e && e.message) ? e.message : 'Could not read the photo';
+    });
+  }
+
+  function afterCrops(parsed, w, canvas) {
+    if (countOk(parsed.fields) >= 4) return parsed;
+    return w.setParameters({ tessedit_pageseg_mode: '11' }).then(function () {
+      return w.recognize(canvas, {}, { blocks: true });
+    }).then(function (r2) {
+      return mergeParse(parsed, P.parse(linesFrom(r2.data)));
+    }).catch(function () { return parsed; });
+  }
+
+  function applyParsed(item, parsed) {
+    var vals = {};
+    P.KEYS.forEach(function (k) { vals[k] = parsed.fields[k] ? (parsed.fields[k].value || '') : ''; });
+    vals.packDate = today();
+    vals.weightDate = today();
+    item.parsed = parsed;
+    item.vals = vals;
+    if (parsed.nominal && $('nominalIn')) { settings.nominal = parsed.nominal; $('nominalIn').value = parsed.nominal; saveSettings(); }
+    classifyItem(item);
+    var read = ['shift', 'bag', 'weight'].filter(function (k) { return vals[k]; }).length;
+    if (!vals.bag && !vals.weight) {
+      item.status = 'fail';
+      item.err = 'No bag number and no weight — adjust the crop or type them in.';
+    } else {
+      item.status = read >= 2 ? 'ok' : 'warn';
+      item.err = read >= 2 ? '' : 'Part of the label was read — check the empty fields.';
+    }
+    syncRow(item);
+  }
+
+  function processQueue() {
+    if (busy) return;
+    busy = true;
+    var i = 0;
+    var step = function () {
+      var next = null;
+      for (; i < items.length; i++) if (items[i].status === 'pending') { next = items[i]; break; }
+      if (!next) {
+        busy = false;
+        setStatus('Done.', 1);
+        setTimeout(function () { $('status').classList.add('hidden'); }, 1200);
+        saveSettings(); renderQueue(); renderTables();
+        return;
+      }
+      var doneCount = items.filter(function (x) { return x.status !== 'pending'; }).length;
+      next.status = 'ocr';
+      renderQueue();
+      setStatus('Reading ' + (doneCount + 1) + ' of ' + items.length + ' — ' + next.name, doneCount / items.length);
+      readItem(next).then(function () {
+        i++;
+        saveSettings(); renderQueue(); renderTables();
+        step();
+      });
+    };
+    step();
+  }
+
+  /* ---------- rows / tables ---------- */
+  function rowFromItem(item) {
+    var v = item.vals || {};
+    var bag = v.bag ? 'B' + String(v.bag).replace(/^B/i, '') : '';
+    if (item.mode === 'soap') {
+      return { id: item.rowId || uid(), no: nextNo('soap'), a: v.weightDate || today(), shift: v.shift || '', bag: bag, b: v.date || '', weight: v.weight || '', itemId: item.id };
+    }
+    return { id: item.rowId || uid(), no: nextNo('sap'), a: v.packDate || today(), shift: v.shift || '', bag: bag, weight: v.weight || '', itemId: item.id };
+  }
+  function nextNo(mode) { return settings.startNo[mode]++; }
+
+  function syncRow(item) {
+    if (!item.mode) { removeRowOf(item); return; }
+    var list = rows[item.mode];
+    var idx = -1;
+    for (var i = 0; i < list.length; i++) if (list[i].itemId === item.id) { idx = i; break; }
+    var v = item.vals || {};
+    var bag = v.bag ? 'B' + String(v.bag).replace(/^B/i, '') : '';
+    if (idx < 0) {
+      var row = { id: uid(), no: nextNo(item.mode), shift: '', bag: '', weight: '' };
+      if (item.mode === 'soap') { row.a = v.weightDate || today(); row.b = v.date || ''; }
+      else { row.a = v.packDate || today(); }
+      row.shift = v.shift || ''; row.bag = bag; row.weight = v.weight || '';
+      row.itemId = item.id;
+      rows[item.mode].push(row);
+      item.rowId = row.id;
+    } else {
+      var r = list[idx];
+      r.bag = bag; r.weight = v.weight || ''; r.shift = v.shift || '';
+      if (item.mode === 'soap') { r.a = v.weightDate || r.a; r.b = v.date || ''; }
+      else { r.a = v.packDate || r.a; }
+    }
+    saveRows();
+  }
+
+  function removeRowOf(item) {
+    ['sap', 'soap'].forEach(function (m) {
+      rows[m] = rows[m].filter(function (r) { return r.itemId !== item.id; });
+    });
+    item.rowId = null;
+    saveRows();
+  }
+
+  function moveItemToMode(item, mode) {
+    removeRowOf(item);
+    item.mode = mode;
+    syncRow(item);
+  }
+
+  function computeRow(r, mode) {
+    var nominal = nominalVal();
+    var w = parseFloat(r.weight);
+    var has = isFinite(w) && String(r.weight || '').trim() !== '';
+    return {
+      vKg: has ? P.trimNum(w - nominal) : '',
+      vPct: has ? P.trimNum((w - nominal) / nominal * 100) : ''
+    };
+  }
+
+  function tableData(mode) {
+    var list = rows[mode];
+    var groups = {};
+    list.forEach(function (r) {
+      var k = (r.a || '') + '|' + (r.shift || '');
+      (groups[k] = groups[k] || []).push(r);
+    });
+    return list.map(function (r) {
+      var c = computeRow(r, mode);
+      var g = groups[(r.a || '') + '|' + (r.shift || '')];
+      var av = '';
+      if (g && g[0] === r) {
+        var pcts = g.map(function (x) { return parseFloat(computeRow(x, mode).vPct); }).filter(function (v) { return isFinite(v); });
+        if (pcts.length) av = P.trimNum(pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length);
+      }
+      return { row: r, vKg: c.vKg, vPct: c.vPct, av: av };
+    });
+  }
+
+  function renderTables() {
+    ['sap', 'soap'].forEach(function (mode) {
+      var tbl = $(mode === 'sap' ? 'tblSap' : 'tblSoap');
+      var cols = COLS[mode];
+      tbl.innerHTML = '';
+      var thead = document.createElement('thead');
+      var trh = document.createElement('tr');
+      cols.forEach(function (c) {
+        var th = document.createElement('th');
+        th.textContent = c.h;
+        trh.appendChild(th);
+      });
+      var thDel = document.createElement('th');
+      thDel.textContent = '';
+      trh.appendChild(thDel);
+      thead.appendChild(trh);
+      tbl.appendChild(thead);
+
+      var tbody = document.createElement('tbody');
+      var data = tableData(mode);
+      if (!data.length) {
+        var tr0 = document.createElement('tr');
+        var td0 = document.createElement('td');
+        td0.colSpan = cols.length + 1;
+        td0.className = 'tblEmpty';
+        td0.textContent = 'No rows yet. Read a photo or add an empty row.';
+        tr0.appendChild(td0);
+        tbody.appendChild(tr0);
+      }
+      data.forEach(function (d) {
+        var tr = document.createElement('tr');
+        cols.forEach(function (c) {
+          var td = document.createElement('td');
+          if (c.calc) {
+            td.className = 'calc' + (c.calc === 'av' ? ' av' : '');
+            td.textContent = d[c.calc];
+          } else if (c.type === 'select') {
+            var sel = document.createElement('select');
+            ['', 'A', 'B', 'C'].forEach(function (o) {
+              var op = document.createElement('option');
+              op.value = o; op.textContent = o || '—';
+              if ((d.row[c.k] || '') === o) op.selected = true;
+              sel.appendChild(op);
+            });
+            sel.addEventListener('change', function () {
+              d.row[c.k] = sel.value;
+              if (d.row.itemId) { var it = byId(d.row.itemId); if (it) it.vals.shift = sel.value; }
+              saveRows(); renderTables();
+            });
+            td.appendChild(sel);
+          } else {
+            var inp = document.createElement('input');
+            inp.value = d.row[c.k] == null ? '' : d.row[c.k];
+            if (c.type === 'num') { inp.setAttribute('inputmode', 'numeric'); inp.style.minWidth = '48px'; }
+            if (c.k === 'weight') { inp.setAttribute('inputmode', 'decimal'); inp.style.minWidth = '84px'; }
+            if (c.k === 'a' || c.k === 'b') { inp.style.minWidth = '104px'; inp.setAttribute('inputmode', 'numeric'); }
+            inp.addEventListener('input', function () {
+              d.row[c.k] = inp.value.trim();
+              if (c.k === 'weight' && d.row.itemId) { var it = byId(d.row.itemId); if (it) it.vals.weight = inp.value.trim(); }
+              saveRows(); renderTables();
+            });
+            td.appendChild(inp);
+          }
+          tr.appendChild(td);
+        });
+        var tdDel = document.createElement('td');
+        tdDel.className = 'del';
+        var cp = document.createElement('button');
+        cp.className = 'small ghost';
+        cp.textContent = '⧉';
+        cp.title = 'Copy this row';
+        cp.addEventListener('click', function () {
+          var tr2 = cp.closest('tr');
+          var cells = [];
+          Array.prototype.forEach.call(tr2.cells, function (td) {
+            if (td.className.indexOf('del') >= 0) return;
+            var f = td.querySelector('input, select');
+            cells.push(f ? String(f.value) : (td.textContent || '').trim());
+          });
+          copyText(cells.join('\t'), 'Row copied');
+        });
+        tdDel.appendChild(cp);
+        var del = document.createElement('button');
+        del.className = 'small ghost';
+        del.textContent = '✕';
+        del.addEventListener('click', function () {
+          rows[mode] = rows[mode].filter(function (x) { return x.id !== d.row.id; });
+          if (d.row.itemId) { var it = byId(d.row.itemId); if (it) it.rowId = null; }
+          saveRows(); renderTables();
+        });
+        tdDel.appendChild(del);
+        tr.appendChild(tdDel);
+        tbody.appendChild(tr);
+      });
+      tbl.appendChild(tbody);
+    });
+  }
+
+  /* the copied text is read back from the table on screen, so what he sees is
+     exactly what lands in Excel */
+  function tsvFromTable(mode) {
+    var tbl = $(mode === 'sap' ? 'tblSap' : 'tblSoap');
+    var lines = [];
+    Array.prototype.forEach.call(tbl.tBodies, function (tbody) {
+      Array.prototype.forEach.call(tbody.rows, function (tr) {
+        if (tr.querySelector('.tblEmpty')) return;
+        var cells = [];
+        Array.prototype.forEach.call(tr.cells, function (td) {
+          if (td.className.indexOf('del') >= 0) return;
+          var f = td.querySelector('input, select');
+          cells.push(f ? String(f.value) : (td.textContent || '').trim());
+        });
+        lines.push(cells.join('\t'));
+      });
+    });
+    return lines;
+  }
+  function tsvLines(mode) { return tsvFromTable(mode); }
+
+  function copyTable(mode) {
+    var lines = tsvFromTable(mode);
+    if (!lines.length) { toast('No rows in ' + MODE_NAME[mode]); return; }
+    copyText(lines.join('\n'), 'Copied ' + lines.length + ' row(s) — ' + MODE_NAME[mode]);
+  }
+
+  /* ---------- Write into Excel: both tables, one workbook, one action ---------- */
+  var SHEET_NAME = { sap: 'Saponification Packaing', soap: 'Soap Bar Noodles' };
+  var XLSX_TYPES = [{ description: 'Excel workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }];
+
+  function errText(e) { return (e && e.message) ? e.message : String(e); }
+
+  function writeMsg(html, kind) {
+    var box = $('writeMsg');
+    if (!box) return;
+    box.className = 'msg ' + (kind || '');
+    box.innerHTML = html;
+    box.style.display = 'block';
+  }
+
+  /* the No column follows the sheet: next row continues the sheet's own numbering */
+  function setStartNo(mode, n) {
+    settings.startNo[mode] = n;
+    rows[mode].forEach(function (r, i) { r.no = n + i; });
+    var el = $(mode === 'sap' ? 'startSap' : 'startSoap');
+    if (el) el.value = n;
+    saveSettings(); saveRows(); renderTables();
+  }
+
+  function linesOf(mode) {
+    return tsvFromTable(mode).map(function (l) { return l.split('\t'); });
+  }
+
+  function pickFileFallback() {
+    return new Promise(function (resolve) {
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      inp.style.display = 'none';
+      document.body.appendChild(inp);
+      inp.addEventListener('change', function () {
+        var f = inp.files && inp.files[0];
+        inp.remove();
+        resolve(f || null);
+      });
+      inp.click();
+    });
+  }
+
+  async function writeBothIntoExcel(btn) {
+    if (typeof XLSX === 'undefined') { writeMsg('The Excel engine did not load. Check the connection and reload the page.', 'no'); return; }
+    var modes = ['sap', 'soap'].filter(function (m) { return rows[m].length > 0; });
+    if (!modes.length) { toast('No rows in either table'); return; }
+
+    var file = null, handle = null, destHandle = null;
+    try {
+      if (window.showOpenFilePicker) {
+        var picked = await window.showOpenFilePicker({ types: XLSX_TYPES, multiple: false });
+        handle = picked[0];
+        file = await handle.getFile();
+      } else {
+        file = await pickFileFallback();
+        if (!file) return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      writeMsg('Could not open the workbook: ' + errText(e), 'no');
+      return;
+    }
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Reading the workbook…'; }
+    try {
+      var buf = await file.arrayBuffer();
+
+      /* 1. read where each sheet ends and what its last No is */
+      var wanted = modes.map(function (m) { return SHEET_NAME[m]; });
+      var info = bagReadSheets(XLSX, buf, wanted);
+      var missing = wanted.filter(function (n) { return info[n] && info[n].missing; });
+      if (missing.length) {
+        writeMsg('This workbook has no sheet called <b>' + missing.join('</b>, <b>') + '</b>. Nothing was written. Sheets found: ' +
+          Object.keys(XLSX.read(new Uint8Array(buf), { type: 'array' }).Sheets).join(', '), 'no');
+        return;
+      }
+
+      /* 2. renumber the tables from the sheets, so what he sees is what lands */
+      modes.forEach(function (m) { setStartNo(m, info[SHEET_NAME[m]].nextNo); });
+
+      /* 3. write both blocks */
+      var blocks = modes.map(function (m) { return { sheet: SHEET_NAME[m], rows: linesOf(m) }; });
+      var res = bagWriteBlocks(XLSX, buf, blocks);
+
+      /* 4. save */
+      var savedBytes = res.bytes, savedName = '';
+      if (window.showSaveFilePicker) {
+        destHandle = await window.showSaveFilePicker({
+          suggestedName: file.name.replace(/\.xlsx$/i, '') + ' (with bag rows).xlsx',
+          types: XLSX_TYPES
+        });
+        var w = await destHandle.createWritable();
+        await w.write(new Uint8Array(res.bytes));
+        await w.close();
+        var back = await destHandle.getFile();
+        savedBytes = await back.arrayBuffer();
+        savedName = back.name;
+      } else {
+        var blob = new Blob([res.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+        var name = file.name.replace(/\.xlsx$/i, '') + ' (with bag rows).xlsx';
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+        savedName = name;
+      }
+
+      /* 5. read the saved file back and confirm where each block landed */
+      var check = bagVerifyBlocks(XLSX, savedBytes, res.written);
+      var okAll = check.every(function (c) { return c.ok; });
+      var lines = res.written.map(function (w, k) {
+        var c = check[k];
+        var range = w.count === 1 ? ('No ' + w.firstNo) : ('No ' + w.firstNo + '–' + w.lastNo);
+        return (c.ok ? '✓ ' : '⚠ ') + '<b>' + w.sheet + '</b>: ' + w.count + ' row(s), ' + range +
+          ', from row ' + w.firstRow + ' (the sheet ended at No ' + w.keptLastNo + ')';
+      });
+      modes.forEach(function (m) {
+        if (rows[m].length === 0) lines.push('– ' + SHEET_NAME[m] + ': nothing to write, the table is empty');
+      });
+      lines.push(okAll
+        ? 'Checked by reading <b>' + savedName + '</b> back: every row is on the sheet, at the expected row, with the expected No.'
+        : 'The saved file did not read back as expected. Open it and check before trusting it.');
+      writeMsg(lines.join('<br>'), okAll ? 'ok' : 'wn');
+      toast('Wrote ' + res.written.reduce(function (a, w) { return a + w.count; }, 0) + ' row(s) into ' + savedName);
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      writeMsg('Write failed: ' + errText(e), 'no');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '📊 Write both tables into Excel'; }
+    }
+  }
+
+  function addEmptyRow(mode) {
+    var row = { id: uid(), no: nextNo(mode), a: today(), shift: '', bag: '', weight: '' };
+    if (mode === 'soap') row.b = '';
+    rows[mode].push(row);
+    saveRows(); renderTables();
+  }
+
+  /* ---------- queue UI ---------- */
+  function itemSummary(it) {
+    var v = it.vals || {}, bits = [];
+    if (v.shift) bits.push(v.shift);
+    if (v.bag) bits.push('B' + v.bag);
+    if (v.weight) bits.push(v.weight + ' kg');
+    if (v.date) bits.push(v.date);
+    return bits.join(' · ');
+  }
+
+  function renderQueue() {
+    var box = $('list');
+    box.innerHTML = '';
+    $('qCount').textContent = items.length;
+    if (!items.length) {
+      var p = document.createElement('p');
+      p.className = 'emptyNote';
+      p.textContent = 'No photos yet. Use Choose photos.';
+      box.appendChild(p);
+    }
+    items.forEach(function (it) {
+      var el = document.createElement('div');
+      el.className = 'ph';
+
+      var im = document.createElement('img');
+      im.src = it.url;
+      el.appendChild(im);
+
+      var main = document.createElement('div');
+      main.className = 'phMain';
+
+      var nm = document.createElement('div');
+      nm.className = 'phName';
+      nm.textContent = it.name;
+      main.appendChild(nm);
+
+      var st = document.createElement('div');
+      if (it.status === 'pending') { st.className = 'phStat'; st.textContent = 'Waiting…'; }
+      else if (it.status === 'ocr') { st.className = 'phStat'; st.textContent = 'Reading…'; }
+      else if (it.status === 'ok') { st.className = 'phStat ok'; st.textContent = 'Read: ' + itemSummary(it) + (it.mode ? '' : ' — pick the sheet'); }
+      else if (it.status === 'warn') { st.className = 'phStat warn'; st.textContent = 'Check: ' + (itemSummary(it) || 'nothing read') + ' — ' + it.err; }
+      else { st.className = 'phStat bad'; st.textContent = 'Not readable: ' + it.err; }
+      main.appendChild(st);
+      if (it.reason) {
+        var rs = document.createElement('div');
+        rs.className = 'phName';
+        rs.style.whiteSpace = 'normal';
+        rs.textContent = it.reason;
+        main.appendChild(rs);
+      }
+
+      if (it.status !== 'pending' && it.status !== 'ocr') {
+        var modes = document.createElement('div');
+        modes.className = 'phMode';
+        if (!it.mode) {
+          var q = document.createElement('span');
+          q.className = 'askQ';
+          q.textContent = 'Which sheet?';
+          modes.appendChild(q);
+        }
+        ['sap', 'soap'].forEach(function (m) {
+          var s = document.createElement('span');
+          s.className = it.mode === m ? 'on' : '';
+          s.textContent = MODE_NAME[m];
+          s.addEventListener('click', function () {
+            it.modeLocked = true;
+            it.reason = 'Set by hand';
+            if (it.mode !== m) moveItemToMode(it, m);
+            renderQueue(); renderTables();
+            if (activeId === it.id) renderFields();
+          });
+          modes.appendChild(s);
+        });
+        main.appendChild(modes);
+      }
+      el.appendChild(main);
+
+      var btns = document.createElement('div');
+      btns.className = 'phBtns';
+      var ed = document.createElement('button');
+      ed.className = 'small ghost';
+      ed.textContent = 'Edit';
+      ed.addEventListener('click', function () { activate(it.id); });
+      var del = document.createElement('button');
+      del.className = 'small ghost';
+      del.textContent = '✕';
+      del.addEventListener('click', function () {
+        removeRowOf(it);
+        items = items.filter(function (x) { return x.id !== it.id; });
+        if (activeId === it.id) { activeId = null; $('editor').classList.add('hidden'); $('fieldsSec').classList.add('hidden'); }
+        renderQueue(); renderTables();
+      });
+      btns.appendChild(ed); btns.appendChild(del);
+      el.appendChild(btns);
+      box.appendChild(el);
+    });
+  }
+
+  /* ---------- active photo editor ---------- */
+  function activate(id) {
+    activeId = id;
+    var it = active();
+    if (!it) return;
+    $('editor').classList.remove('hidden');
+    $('fieldsSec').classList.remove('hidden');
+    $('editName').textContent = it.name;
+    $('rot').value = it.rot;
+    $('rotVal').textContent = it.rot + '°';
+    drawCanvas();
+    renderFields();
+    $('editor').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function drawCanvas() {
+    var it = active();
+    if (!it) return;
+    var cv = $('cropCanvas');
+    cv.width = it.img.width; cv.height = it.img.height;
+    var ctx = cv.getContext('2d');
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    ctx.drawImage(it.img, 0, 0);
+    positionBox();
+  }
+  function positionBox() {
+    var it = active();
+    if (!it) return;
+    var c = it.crop, W = it.img.width, H = it.img.height, b = $('cropBox');
+    b.style.left = (c.x / W * 100) + '%'; b.style.top = (c.y / H * 100) + '%';
+    b.style.width = (c.w / W * 100) + '%'; b.style.height = (c.h / H * 100) + '%';
+  }
+
+  var drag = null;
+  function toImg(e) {
+    var it = active(), r = $('cropCanvas').getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * it.img.width, y: (e.clientY - r.top) / r.height * it.img.height };
+  }
+  function bindCrop() {
+    var wrap = $('cropWrap');
+    wrap.addEventListener('pointerdown', function (e) {
+      var it = active();
+      if (!it) return;
+      var t = e.target, mode = null;
+      if (t.classList && t.classList.contains('h')) mode = 'r-' + t.getAttribute('data-h');
+      else if (t.id === 'cropBox') mode = 'move';
+      if (!mode) return;
+      e.preventDefault();
+      drag = { mode: mode, start: toImg(e), crop: { x: it.crop.x, y: it.crop.y, w: it.crop.w, h: it.crop.h } };
+      try { wrap.setPointerCapture(e.pointerId); } catch (err) { }
+    });
+    wrap.addEventListener('pointermove', function (e) {
+      var it = active();
+      if (!drag || !it) return;
+      e.preventDefault();
+      var p = toImg(e), dx = p.x - drag.start.x, dy = p.y - drag.start.y, c = drag.crop, m = drag.mode;
+      var W = it.img.width, H = it.img.height, min = 40;
+      var x = c.x, y = c.y, w = c.w, h = c.h;
+      if (m === 'move') { x = clamp(c.x + dx, 0, W - c.w); y = clamp(c.y + dy, 0, H - c.h); }
+      else {
+        var d = m.slice(2);
+        if (d.indexOf('l') >= 0) { var nx = clamp(x + dx, 0, x + w - min); w = w + (x - nx); x = nx; }
+        if (d.indexOf('r') >= 0) { w = clamp(w + dx, min, W - x); }
+        if (d.indexOf('t') >= 0) { var ny = clamp(y + dy, 0, y + h - min); h = h + (y - ny); y = ny; }
+        if (d.indexOf('b') >= 0) { h = clamp(h + dy, min, H - y); }
+      }
+      it.crop = { x: x, y: y, w: w, h: h };
+      positionBox();
+    });
+    var end = function () { drag = null; };
+    wrap.addEventListener('pointerup', end);
+    wrap.addEventListener('pointercancel', end);
+  }
+
+  function rotateQuarter(dir) {
+    var it = active();
+    if (!it) return;
+    var img = it.img, cv = document.createElement('canvas');
+    cv.width = img.height; cv.height = img.width;
+    var ctx = cv.getContext('2d');
+    ctx.translate(cv.width / 2, cv.height / 2);
+    ctx.rotate(dir * Math.PI / 2);
+    ctx.drawImage(img, -img.width / 2, -img.height / 2);
+    var out = new Image();
+    out.onload = function () { it.img = out; it.crop = margin(out, 0.05); drawCanvas(); };
+    out.src = cv.toDataURL('image/jpeg', 0.95);
+  }
+
+  /* ---------- fields ---------- */
+  function fieldStatus(it, k) {
+    var val = (it.vals || {})[k] || '';
+    if (val) return 'ok';
+    var info = it.parsed && it.parsed.fields[k];
+    if (info && (info.status === 'check' || info.candidate || (info.candidates && info.candidates.length))) return 'check';
+    return 'empty';
+  }
+
+  function makeCard(it, f) {
+    var info = (it.parsed && it.parsed.fields[f.k]) || null;
+    var val = (it.vals || {})[f.k] || '';
+    var st = fieldStatus(it, f.k);
+    var card = document.createElement('div');
+    card.className = 'f ' + st;
+    card.setAttribute('data-k', f.k);
+
+    var lab = document.createElement('label');
+    lab.textContent = f.label;
+    var cut = document.createElement('span');
+    cut.className = 'cut';
+    cut.textContent = '✂️ read area';
+    cut.addEventListener('click', function (ev) { ev.stopPropagation(); openRegion(f.k); });
+    lab.appendChild(cut);
+
+    var inp = document.createElement('input');
+    inp.value = val;
+    inp.placeholder = f.hint || '';
+    if (f.inputmode) inp.setAttribute('inputmode', f.inputmode);
+    inp.addEventListener('input', function () {
+      it.vals[f.k] = inp.value.trim();
+      card.className = 'f ' + (it.vals[f.k] ? 'ok' : 'empty');
+      if (it.status === 'fail' && (it.vals.bag || it.vals.weight)) it.status = 'warn';
+      if (f.k === 'date') classifyItem(it);
+      syncRow(it);
+      renderQueue(); renderTables();
+    });
+
+    card.appendChild(lab);
+    card.appendChild(inp);
+
+    if (info && info.raw) {
+      var raw = document.createElement('div');
+      raw.className = 'raw';
+      raw.textContent = 'OCR: ' + info.raw;
+      card.appendChild(raw);
+    }
+    if (info && info.note) {
+      var nt = document.createElement('div');
+      nt.className = 'raw'; nt.style.color = 'var(--warn)';
+      nt.textContent = '⚠ ' + info.note;
+      card.appendChild(nt);
+    }
+    var cands = [];
+    if (info && info.candidate) cands.push(info.candidate);
+    if (info && info.candidates) info.candidates.forEach(function (c) { if (cands.indexOf(c) < 0) cands.push(c); });
+    if (cands.length && !val) {
+      var chips = document.createElement('div');
+      chips.className = 'chips';
+      cands.forEach(function (cand) {
+        var c = document.createElement('span');
+        c.className = 'chip';
+        c.textContent = 'use ' + cand + '?';
+        c.addEventListener('click', function () {
+          it.vals[f.k] = cand;
+          syncRow(it);
+          renderFields(); renderQueue(); renderTables();
+        });
+        chips.appendChild(c);
+      });
+      card.appendChild(chips);
+    }
+    if (f.shiftChips) {
+      var ch = document.createElement('div');
+      ch.className = 'chips';
+      ['A', 'B', 'C'].forEach(function (s) {
+        var b = document.createElement('span');
+        b.className = 'chip' + (it.vals.shift === s ? ' on' : '');
+        b.textContent = s;
+        b.addEventListener('click', function () {
+          it.vals.shift = s;
+          syncRow(it);
+          renderFields(); renderQueue(); renderTables();
+        });
+        ch.appendChild(b);
+      });
+      card.appendChild(ch);
+    }
+    return card;
+  }
+
+  function renderFields() {
+    var it = active();
+    if (!it) return;
+    var rowBox = $('rowFields');
+    rowBox.innerHTML = '';
+    var fields = ROW_FIELDS[it.mode || 'sap'];
+    fields.forEach(function (f) { rowBox.appendChild(makeCard(it, f)); });
+
+    var extraBox = $('extraFields');
+    extraBox.innerHTML = '';
+    EXTRA_FIELDS.forEach(function (f) { extraBox.appendChild(makeCard(it, f)); });
+
+    var filled = 0;
+    fields.forEach(function (f) { if ((it.vals || {})[f.k]) filled++; });
+    var head = it.parsed && it.parsed.header ? it.parsed.header : '';
+    $('summary').innerHTML = (it.mode ? MODE_NAME[it.mode] + ' — ' : 'Pick the sheet above. ') +
+      '<b>' + filled + '</b> of ' + fields.length + ' row fields read' +
+      (filled < fields.length ? '. Orange or red ones need you.' : '.') +
+      (head ? '<br><span style="font-size:11px">' + escapeHtml(head) + '</span>' : '');
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  /* ---------- per field crop ---------- */
+  var region = { key: null, box: null, drag: null };
+  var FIELD_LABEL = {};
+  ROW_FIELDS.sap.concat(ROW_FIELDS.soap, EXTRA_FIELDS).forEach(function (f) { FIELD_LABEL[f.k] = f.label; });
+
+  function openRegion(key) {
+    var it = active();
+    if (!it) return;
+    region.key = key;
+    if (!it.regions) it.regions = {};
+    region.box = it.regions[key] || { x: Math.round(it.img.width * 0.05), y: Math.round(it.img.height * 0.4), w: Math.round(it.img.width * 0.9), h: Math.round(it.img.height * 0.1) };
+    $('regionTitle').textContent = 'Read: ' + (FIELD_LABEL[key] || key);
+    $('regionModal').classList.remove('hidden');
+    $('regionStatus').classList.add('hidden');
+    drawRegion();
+  }
+  function closeRegion() { $('regionModal').classList.add('hidden'); region.key = null; region.drag = null; }
+
+  function drawRegion() {
+    var it = active();
+    if (!it) return;
+    var cv = $('regionCanvas');
+    cv.width = it.img.width; cv.height = it.img.height;
+    cv.getContext('2d').drawImage(it.img, 0, 0);
+    positionRegionBox();
+  }
+  function positionRegionBox() {
+    var it = active();
+    if (!it || !region.box) return;
+    var b = region.box, W = it.img.width, H = it.img.height, el = $('regionBox');
+    el.style.left = (b.x / W * 100) + '%'; el.style.top = (b.y / H * 100) + '%';
+    el.style.width = (b.w / W * 100) + '%'; el.style.height = (b.h / H * 100) + '%';
+  }
+  function bindRegion() {
+    var wrap = $('regionWrap');
+    function toImg(e) {
+      var it = active(), r = $('regionCanvas').getBoundingClientRect();
+      return { x: (e.clientX - r.left) / r.width * it.img.width, y: (e.clientY - r.top) / r.height * it.img.height };
+    }
+    wrap.addEventListener('pointerdown', function (e) {
+      var it = active();
+      if (!it) return;
+      var t = e.target, mode = null;
+      if (t.classList && t.classList.contains('h')) mode = 'r-' + t.getAttribute('data-h');
+      else if (t.id === 'regionBox') mode = 'move';
+      if (!mode) return;
+      e.preventDefault();
+      region.drag = { mode: mode, start: toImg(e), box: { x: region.box.x, y: region.box.y, w: region.box.w, h: region.box.h } };
+      try { wrap.setPointerCapture(e.pointerId); } catch (err) { }
+    });
+    wrap.addEventListener('pointermove', function (e) {
+      var it = active();
+      if (!region.drag || !it) return;
+      e.preventDefault();
+      var p = toImg(e), dx = p.x - region.drag.start.x, dy = p.y - region.drag.start.y;
+      var c = region.drag.box, m = region.drag.mode, W = it.img.width, H = it.img.height, min = 20;
+      var x = c.x, y = c.y, w = c.w, h = c.h;
+      if (m === 'move') { x = clamp(c.x + dx, 0, W - c.w); y = clamp(c.y + dy, 0, H - c.h); }
+      else {
+        var d = m.slice(2);
+        if (d.indexOf('l') >= 0) { var nx = clamp(x + dx, 0, x + w - min); w = w + (x - nx); x = nx; }
+        if (d.indexOf('r') >= 0) { w = clamp(w + dx, min, W - x); }
+        if (d.indexOf('t') >= 0) { var ny = clamp(y + dy, 0, y + h - min); h = h + (y - ny); y = ny; }
+        if (d.indexOf('b') >= 0) { h = clamp(h + dy, min, H - y); }
+      }
+      region.box = { x: x, y: y, w: w, h: h };
+      positionRegionBox();
+    });
+    var end = function () { region.drag = null; };
+    wrap.addEventListener('pointerup', end);
+    wrap.addEventListener('pointercancel', end);
+  }
+
+  function regionCanvasOf(it) {
+    var b = region.box;
+    var scale = clamp(900 / Math.max(b.w, b.h), 1, 6);
+    var out = document.createElement('canvas');
+    out.width = Math.max(1, Math.round(b.w * scale));
+    out.height = Math.max(1, Math.round(b.h * scale));
+    var ctx = out.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out.width, out.height);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(it.img, b.x, b.y, b.w, b.h, 0, 0, out.width, out.height);
+    enhance(out, 0);
+    return out;
+  }
+
+  function runRegion() {
+    var it = active();
+    if (!it || !region.key) return;
+    var key = region.key;
+    if (!it.regions) it.regions = {};
+    it.regions[key] = region.box;
+    var btn = $('regionRun');
+    btn.disabled = true;
+    $('regionStatus').classList.remove('hidden');
+    $('regionStatusTxt').textContent = 'Reading this area…';
+    var canvas;
+    try { canvas = regionCanvasOf(it); } catch (e) { btn.disabled = false; toast('Problem with the crop'); return; }
+    getWorker().then(function (w) {
+      return w.setParameters({ tessedit_pageseg_mode: '7' }).then(function () {
+        return w.recognize(canvas, {}, { blocks: true });
+      }).then(function (r) {
+        var text = linesFrom(r.data).map(function (l) { return l.text; }).join('\n');
+        if (!text.trim()) {
+          return w.setParameters({ tessedit_pageseg_mode: '6' }).then(function () {
+            return w.recognize(canvas, {}, { blocks: true });
+          }).then(function (r2) {
+            return linesFrom(r2.data).map(function (l) { return l.text; }).join('\n');
+          });
+        }
+        return text;
+      });
+    }).then(function (text) {
+      var res = P.readRegion(text, key);
+      if (!it.parsed) it.parsed = { fields: {} };
+      if (!it.parsed.fields[key]) it.parsed.fields[key] = {};
+      it.parsed.fields[key].raw = 'Selected area: ' + (text || '—').slice(0, 120);
+      it.parsed.fields[key].candidates = res.candidates || [];
+      if (res.value) {
+        it.vals[key] = res.value;
+        it.parsed.fields[key].value = res.value;
+        it.parsed.fields[key].status = 'ok';
+        it.parsed.fields[key].note = '';
+        toast('Read: ' + res.value);
+        closeRegion();
+      } else if (res.candidates && res.candidates.length) {
+        it.parsed.fields[key].value = '';
+        it.parsed.fields[key].status = 'check';
+        it.parsed.fields[key].note = 'More than one candidate — pick one';
+        toast('More than one candidate, pick one');
+        closeRegion();
+      } else {
+        $('regionStatusTxt').textContent = 'Nothing readable in that area (' + (text || 'no text').slice(0, 40) + '). Adjust the box and try again.';
+      }
+      if (it.status === 'fail' && (it.vals.bag || it.vals.weight)) it.status = 'warn';
+      syncRow(it);
+      renderFields(); renderQueue(); renderTables();
+    }).catch(function (e) {
+      $('regionStatusTxt').textContent = 'Error: ' + (e && e.message ? e.message : 'read failed');
+    }).then(function () { btn.disabled = false; });
+  }
+
+  /* ---------- clipboard ---------- */
+  function copyText(text, msg) {
+    var done = function () { toast(msg || 'Copied'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text, done); });
+    } else fallbackCopy(text, done);
+  }
+  function fallbackCopy(text, done) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '-1000px';
+    document.body.appendChild(ta);
+    ta.select(); ta.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { }
+    document.body.removeChild(ta);
+    if (ok) done(); else toast('Could not copy. Select the text and copy it by hand.');
+  }
+
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2400);
+  }
+
+  /* ---------- wiring ---------- */
+  function init() {
+    loadStore();
+    try {
+      var sa = localStorage.getItem('baglabel.savedAt');
+      if (sa && $('saveNote')) $('saveNote').textContent = 'Last saved on this phone at ' + sa + ' — ' + rows.sap.length + ' Saponification row(s), ' + rows.soap.length + ' Soap Bar row(s).';
+    } catch (e) { }
+    $('nominalIn').value = settings.nominal || '1000';
+    $('startSap').value = settings.startNo.sap;
+    $('startSoap').value = settings.startNo.soap;
+
+    $('btnGal').addEventListener('click', function () { $('fileGal').click(); });
+    $('fileGal').addEventListener('change', function (e) { addFiles(e.target.files); e.target.value = ''; });
+
+    bindCrop();
+    bindRegion();
+    $('regionCancel').addEventListener('click', closeRegion);
+    $('regionRun').addEventListener('click', runRegion);
+
+    $('btnRotL').addEventListener('click', function () { rotateQuarter(-1); });
+    $('btnRotR').addEventListener('click', function () { rotateQuarter(1); });
+    $('btnFull').addEventListener('click', function () { var it = active(); if (it) { it.crop = margin(it.img, 0); positionBox(); } });
+    $('rot').addEventListener('input', function (e) {
+      var it = active();
+      if (it) it.rot = parseFloat(e.target.value) || 0;
+      $('rotVal').textContent = (parseFloat(e.target.value) || 0) + '°';
+    });
+    $('btnReread').addEventListener('click', function () {
+      var it = active();
+      if (!it || busy) return;
+      it.status = 'pending';
+      $('status').classList.remove('hidden');
+      renderQueue();
+      processQueue();
+    });
+
+    $('btnCopySap').addEventListener('click', function () { copyTable('sap'); });
+    $('btnCopySoap').addEventListener('click', function () { copyTable('soap'); });
+    $('btnWriteBoth').addEventListener('click', function () { writeBothIntoExcel(this); });
+    $('btnAddSap').addEventListener('click', function () { addEmptyRow('sap'); });
+    $('btnAddSoap').addEventListener('click', function () { addEmptyRow('soap'); });
+
+    $('startSap').addEventListener('input', function (e) { settings.startNo.sap = parseInt(e.target.value, 10) || 1; saveSettings(); });
+    $('startSoap').addEventListener('input', function (e) { settings.startNo.soap = parseInt(e.target.value, 10) || 1; saveSettings(); });
+    $('nominalIn').addEventListener('input', function (e) { settings.nominal = e.target.value; saveSettings(); renderTables(); });
+
+    $('btnSaveAll').addEventListener('click', function () { saveAll(true); });
+    $('btnClearAll').addEventListener('click', function () { clearAll(); });
+
+    renderQueue();
+    renderTables();
+    saveAll(false);
+  }
+
+  function saveAll(announce) {
+    saveRows(); saveSettings();
+    var d = new Date();
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    var stamp = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    try { localStorage.setItem('baglabel.savedAt', stamp); } catch (e) { }
+    var note = 'Saved on this phone at ' + stamp + ' — ' + rows.sap.length + ' Saponification row(s), ' + rows.soap.length + ' Soap Bar row(s).';
+    if ($('saveNote')) $('saveNote').textContent = note;
+    if (announce) toast('Saved');
+  }
+
+  function clearAll() {
+    if (!confirm('Clear everything? Photos, both tables and the saved state on this phone will be wiped.')) return;
+    items = [];
+    rows = { sap: [], soap: [] };
+    activeId = null;
+    settings.startNo = { sap: 1, soap: 1 };
+    defaultMode = null;
+    try {
+      localStorage.removeItem('baglabel.rows.v4');
+      localStorage.removeItem('baglabel.settings.v4');
+      localStorage.removeItem('baglabel.savedAt');
+    } catch (e) { }
+    $('editor').classList.add('hidden');
+    $('fieldsSec').classList.add('hidden');
+    $('queue').classList.add('hidden');
+    $('startSap').value = 1;
+    $('startSoap').value = 1;
+    if ($('saveNote')) $('saveNote').textContent = 'Cleared. Nothing stored on this phone.';
+    renderQueue();
+    renderTables();
+    toast('All data cleared');
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
+  /* hook for automated tests */
+  window.__bag = {
+    items: function () { return items; },
+    rows: rows,
+    settings: settings,
+    addFiles: addFiles,
+    activate: activate,
+    setCrop: function (x, y, w, h) { var it = active(); if (it) { it.crop = { x: x, y: y, w: w, h: h }; positionBox(); } },
+    setRot: function (d) { var it = active(); if (it) it.rot = d; },
+    setMode: function (id, m) { var it = byId(id); if (it) { moveItemToMode(it, m); renderQueue(); renderTables(); } },
+    waitIdle: function () { return new Promise(function (res) { var t = setInterval(function () { if (!busy) { clearInterval(t); res(); } }, 200); }); },
+    tsv: function (m) { return tsvLines(m); },
+    writeBoth: function () { return writeBothIntoExcel($('btnWriteBoth')); },
+    setStartNo: setStartNo,
+    effectiveDay: effectiveDay,
+    openRegion: openRegion,
+    setRegion: function (x, y, w, h) { region.box = { x: x, y: y, w: w, h: h }; positionRegionBox(); },
+    runRegion: runRegion
+  };
+})();
+
+    </script>
   </section>
 </main>
 
@@ -1269,7 +3489,7 @@ function stamp(t) {
    ============================================================================ */
 function buildAllDOM() {
   LINES = buildLinesConfig();
-  gi('sg').innerHTML = LINES.map(L =>
+  const sgEl = gi('sg'); if (sgEl) sgEl.innerHTML = LINES.map(L =>
     `<label>${L.title}: Sheet row of Shift A (optional)<input id="${L.id}_r" type="text" inputmode="numeric" lang="en" dir="ltr" value="" placeholder="e.g. 5"></label>`
   ).join('');
 
@@ -2891,7 +5111,7 @@ function isValidBackupPack(p) {
   return true;
 }
 
-gi('imp').addEventListener('change', ev => {
+const impEl = gi('imp'); if (impEl) impEl.addEventListener('change', ev => {
   const f = ev.target.files[0];
   if (!f) return;
   ev.target.value = '';          /* the same file can be picked again */
@@ -4292,19 +6512,6 @@ async function xlWrite(s) {
     sel.__variantBound = true;
     sel.addEventListener('change', function (ev) { switchLine3Variant(ev.target.value); });
   }
-})();
-</script>
-<script>
-(function(){
-  window.addEventListener('message', function(e){
-    var d = e.data;
-    if (d && d.bagHeight) {
-      var f = document.getElementById('bagFrame');
-      if (!f) return;
-      var h = Math.max(600, Math.min(12000, Math.round(d.bagHeight)));
-      if (Math.abs(parseFloat(f.style.height) - h) > 4) f.style.height = h + 'px';
-    }
-  });
 })();
 </script>
 </body>
