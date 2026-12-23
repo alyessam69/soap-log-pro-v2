@@ -810,6 +810,34 @@
     var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
     return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
   }
+  /* the working day runs through shift C: 00:00-07:55 still belongs to yesterday */
+  function effectiveDay() {
+    var d = new Date();
+    var h = d.getHours(), m = d.getMinutes();
+    if (h < 7 || (h === 7 && m <= 55)) d.setDate(d.getDate() - 1);
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
+  }
+
+  /* label date == the day he is recording -> Saponification, otherwise Soap Bar */
+  function classifyItem(it) {
+    if (it.modeLocked) return;
+    var lab = (it.vals || {}).date || '';
+    if (!lab) {
+      it.mode = null;
+      it.reason = 'Label date not read — pick the sheet';
+      return;
+    }
+    var day = effectiveDay();
+    if (lab === day) {
+      it.mode = 'sap';
+      it.reason = 'Same day as the shift C group (' + day + ') → Saponification';
+    } else {
+      it.mode = 'soap';
+      it.reason = 'Label date ' + lab + ' is not the current group (' + day + ') → Soap Bar';
+    }
+  }
+
   function nominalVal() {
     var v = parseFloat(($('nominalIn') && $('nominalIn').value) || settings.nominal || '1000');
     return isFinite(v) && v > 0 ? v : 1000;
@@ -1093,6 +1121,7 @@
     item.parsed = parsed;
     item.vals = vals;
     if (parsed.nominal && $('nominalIn')) { settings.nominal = parsed.nominal; $('nominalIn').value = parsed.nominal; saveSettings(); }
+    classifyItem(item);
     var read = ['shift', 'bag', 'weight'].filter(function (k) { return vals[k]; }).length;
     if (!vals.bag && !vals.weight) {
       item.status = 'fail';
@@ -1384,6 +1413,13 @@
       else if (it.status === 'warn') { st.className = 'phStat warn'; st.textContent = 'Check: ' + (itemSummary(it) || 'nothing read') + ' — ' + it.err; }
       else { st.className = 'phStat bad'; st.textContent = 'Not readable: ' + it.err; }
       main.appendChild(st);
+      if (it.reason) {
+        var rs = document.createElement('div');
+        rs.className = 'phName';
+        rs.style.whiteSpace = 'normal';
+        rs.textContent = it.reason;
+        main.appendChild(rs);
+      }
 
       if (it.status !== 'pending' && it.status !== 'ocr') {
         var modes = document.createElement('div');
@@ -1399,8 +1435,9 @@
           s.className = it.mode === m ? 'on' : '';
           s.textContent = MODE_NAME[m];
           s.addEventListener('click', function () {
-            if (it.mode === m) return;
-            moveItemToMode(it, m);
+            it.modeLocked = true;
+            it.reason = 'Set by hand';
+            if (it.mode !== m) moveItemToMode(it, m);
             renderQueue(); renderTables();
             if (activeId === it.id) renderFields();
           });
@@ -1552,6 +1589,7 @@
       it.vals[f.k] = inp.value.trim();
       card.className = 'f ' + (it.vals[f.k] ? 'ok' : 'empty');
       if (it.status === 'fail' && (it.vals.bag || it.vals.weight)) it.status = 'warn';
+      if (f.k === 'date') classifyItem(it);
       syncRow(it);
       renderQueue(); renderTables();
     });
@@ -1868,6 +1906,7 @@
     setMode: function (id, m) { var it = byId(id); if (it) { moveItemToMode(it, m); renderQueue(); renderTables(); } },
     waitIdle: function () { return new Promise(function (res) { var t = setInterval(function () { if (!busy) { clearInterval(t); res(); } }, 200); }); },
     tsv: function (m) { return tsvLines(m); },
+    effectiveDay: effectiveDay,
     openRegion: openRegion,
     setRegion: function (x, y, w, h) { region.box = { x: x, y: y, w: w, h: h }; positionRegionBox(); },
     runRegion: runRegion
