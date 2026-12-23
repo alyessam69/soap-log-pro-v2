@@ -818,6 +818,8 @@ label.btn {
 #bagPage tbody tr:nth-child(even) { background: color-mix(in srgb, var(--head) 25%, transparent); }
 #bagPage td input, #bagPage td select { padding: 4px 6px; font-size: 13px; min-width: 62px; }
 #bagPage td.num input { min-width: 46px; text-align: center; }
+#bagPage td input.guess { border-color: var(--warn-line); background: var(--warn); color: var(--warn-ink); font-weight: 600; }
+
 #bagPage td.calc { color: var(--mut); }
 #bagPage td.av { font-weight: 700; color: var(--ink); }
 #bagPage td.del { width: 34px; padding: 2px 4px; }
@@ -1851,13 +1853,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
   }
 
-  /* label date == the day he is recording -> Saponification, otherwise Soap Bar */
+  /* label date == the day he is recording -> Saponification, otherwise Soap Bar.
+     A label whose date did not read is still placed: the rest of the label
+     decides, and the row is marked so he can see it was a guess. */
   function classifyItem(it) {
     if (it.modeLocked) return;
-    var lab = (it.vals || {}).date || '';
+    var was = it.mode;
+    var v = it.vals || {};
+    var lab = v.date || '';
+    it.autoNoDate = false;
     if (!lab) {
-      it.mode = null;
-      it.reason = 'Label date not read — pick the sheet';
+      var g = guessMode(it);
+      it.mode = g.mode;
+      it.autoNoDate = true;
+      it.reason = 'Auto: label date not read, placed in ' + MODE_NAME[g.mode] + ' because ' + g.why +
+        '. Tap the other sheet to move it.';
+      if (was && it.mode !== was) removeRowOf(it);
       return;
     }
     var day = effectiveDay();
@@ -1868,6 +1879,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       it.mode = 'soap';
       it.reason = 'Label date ' + lab + ' is not the current group (' + day + ') → Soap Bar';
     }
+    if (was && it.mode !== was) removeRowOf(it);
+  }
+
+  /* the best reading of a label whose date did not come through */
+  function guessMode(it) {
+    var v = it.vals || {};
+    if (v.exp || v.orderDate) {
+      return { mode: 'sap', why: 'the label carries an expiry / process order date' };
+    }
+    if (v.weightDate && v.date) {
+      return { mode: 'soap', why: 'the label carries a weighting date and a packing date' };
+    }
+    if (defaultMode) {
+      return { mode: defaultMode, why: 'it matches the sheet the previous photo went to' };
+    }
+    return { mode: 'sap', why: 'Saponification is the usual one for a bag label' };
   }
 
   function nominalVal() {
@@ -2214,6 +2241,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var row = { id: uid(), no: nextNo(item.mode), shift: '', bag: '', weight: '' };
       if (item.mode === 'soap') { row.a = v.weightDate || today(); row.b = v.date || ''; }
       else { row.a = v.packDate || today(); }
+      row.autoNoDate = !!item.autoNoDate;
       row.shift = v.shift || ''; row.bag = bag; row.weight = v.weight || '';
       row.itemId = item.id;
       rows[item.mode].push(row);
@@ -2221,6 +2249,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     } else {
       var r = list[idx];
       r.bag = bag; r.weight = v.weight || ''; r.shift = v.shift || '';
+      r.autoNoDate = !!item.autoNoDate;
       if (item.mode === 'soap') { r.a = v.weightDate || r.a; r.b = v.date || ''; }
       else { r.a = v.packDate || r.a; }
     }
@@ -2323,6 +2352,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
           } else {
             var inp = document.createElement('input');
             inp.value = d.row[c.k] == null ? '' : d.row[c.k];
+            if (d.row.autoNoDate && c.k === 'a') { inp.className = 'guess'; inp.title = 'Placed automatically: the label date was not read'; }
             if (c.type === 'num') { inp.setAttribute('inputmode', 'numeric'); inp.style.minWidth = '48px'; }
             if (c.k === 'weight') { inp.setAttribute('inputmode', 'decimal'); inp.style.minWidth = '84px'; }
             if (c.k === 'a' || c.k === 'b') { inp.style.minWidth = '104px'; inp.setAttribute('inputmode', 'numeric'); }
@@ -2606,8 +2636,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var st = document.createElement('div');
       if (it.status === 'pending') { st.className = 'phStat'; st.textContent = 'Waiting…'; }
       else if (it.status === 'ocr') { st.className = 'phStat'; st.textContent = 'Reading…'; }
-      else if (it.status === 'ok') { st.className = 'phStat ok'; st.textContent = 'Read: ' + itemSummary(it) + (it.mode ? '' : ' — pick the sheet'); }
-      else if (it.status === 'warn') { st.className = 'phStat warn'; st.textContent = 'Check: ' + (itemSummary(it) || 'nothing read') + ' — ' + it.err; }
+      else if (it.status === 'ok') { st.className = 'phStat ok'; st.textContent = 'Read: ' + itemSummary(it) + (it.autoNoDate ? ' — date not read, placed in ' + MODE_NAME[it.mode] : ''); }
+      else if (it.status === 'warn') { st.className = 'phStat warn'; st.textContent = 'Check: ' + (itemSummary(it) || 'nothing read') + (it.autoNoDate ? ' — date not read, placed in ' + MODE_NAME[it.mode] : '') + ' — ' + it.err; }
       else { st.className = 'phStat bad'; st.textContent = 'Not readable: ' + it.err; }
       main.appendChild(st);
       if (it.reason) {
@@ -2621,10 +2651,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       if (it.status !== 'pending' && it.status !== 'ocr') {
         var modes = document.createElement('div');
         modes.className = 'phMode';
-        if (!it.mode) {
+        if (it.autoNoDate) {
           var q = document.createElement('span');
           q.className = 'askQ';
-          q.textContent = 'Which sheet?';
+          q.textContent = 'Auto · date not read';
           modes.appendChild(q);
         }
         ['sap', 'soap'].forEach(function (m) {
@@ -2633,6 +2663,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
           s.textContent = MODE_NAME[m];
           s.addEventListener('click', function () {
             it.modeLocked = true;
+            it.autoNoDate = false;
             it.reason = 'Set by hand';
             if (it.mode !== m) moveItemToMode(it, m);
             renderQueue(); renderTables();
@@ -2859,7 +2890,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     var filled = 0;
     fields.forEach(function (f) { if ((it.vals || {})[f.k]) filled++; });
     var head = it.parsed && it.parsed.header ? it.parsed.header : '';
-    $('summary').innerHTML = (it.mode ? MODE_NAME[it.mode] + ' — ' : 'Pick the sheet above. ') +
+    $('summary').innerHTML = (it.mode ? MODE_NAME[it.mode] + (it.autoNoDate ? ' (auto, date not read)' : '') + ' — ' : '') +
       '<b>' + filled + '</b> of ' + fields.length + ' row fields read' +
       (filled < fields.length ? '. Orange or red ones need you.' : '.') +
       (head ? '<br><span style="font-size:11px">' + escapeHtml(head) + '</span>' : '');
@@ -3148,6 +3179,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     tsv: function (m) { return tsvLines(m); },
     writeBoth: function () { return writeBothIntoExcel($('btnWriteBoth')); },
     setStartNo: setStartNo,
+    classify: classifyItem,
     effectiveDay: effectiveDay,
     openRegion: openRegion,
     setRegion: function (x, y, w, h) { region.box = { x: x, y: y, w: w, h: h }; positionRegionBox(); },
