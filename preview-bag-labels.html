@@ -2310,6 +2310,26 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     });
   }
 
+  /* recalculation that touches only the number cells, so an input the user is
+     typing into is never replaced (that is what used to close the keyboard) */
+  function refreshCalcs(mode) {
+    var tbl = $(mode === 'sap' ? 'tblSap' : 'tblSoap');
+    if (!tbl) return;
+    var cols = COLS[mode];
+    var data = tableData(mode);
+    var body = tbl.tBodies && tbl.tBodies[0];
+    if (!body || !data.length) return;
+    for (var i = 0; i < data.length; i++) {
+      var tr = body.rows[i];
+      if (!tr) continue;
+      for (var j = 0; j < cols.length; j++) {
+        if (!cols[j].calc) continue;
+        var td = tr.cells[j];
+        if (td) td.textContent = data[i][cols[j].calc];
+      }
+    }
+  }
+
   function renderTables() {
     ['sap', 'soap'].forEach(function (mode) {
       var tbl = $(mode === 'sap' ? 'tblSap' : 'tblSoap');
@@ -2370,7 +2390,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
             inp.addEventListener('input', function () {
               d.row[c.k] = inp.value.trim();
               if (c.k === 'weight' && d.row.itemId) { var it = byId(d.row.itemId); if (it) it.vals.weight = inp.value.trim(); }
-              saveRows(); renderTables();
+              saveRows();
+              refreshCalcs(mode);
             });
             td.appendChild(inp);
           }
@@ -2833,9 +2854,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       it.vals[f.k] = inp.value.trim();
       card.className = 'f ' + (it.vals[f.k] ? 'ok' : 'empty');
       if (it.status === 'fail' && (it.vals.bag || it.vals.weight)) it.status = 'warn';
+      var wasMode = it.mode;
       if (f.k === 'date') classifyItem(it);
       syncRow(it);
-      renderQueue(); renderTables();
+      renderQueue();
+      if (wasMode !== it.mode) renderTables();
+      else { refreshCalcs('sap'); refreshCalcs('soap'); }
     });
 
     card.appendChild(lab);
