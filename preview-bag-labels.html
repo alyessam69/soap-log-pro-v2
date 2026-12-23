@@ -834,6 +834,7 @@ label.btn {
 #bagPage .f { border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--bg); }
 #bagPage .f label { font-size: 12px; color: var(--mut); margin-bottom: 4px; }
 #bagPage .f input { font-size: 14px; }
+#bagPage .f input.auto { background: var(--head); font-weight: 700; color: var(--ink); }
 #bagPage .f .raw { font-size: 11px; color: var(--mut); margin-top: 5px; word-break: break-word; max-height: 46px; overflow: hidden; }
 #bagPage .f.ok { border-color: var(--ok); }
 #bagPage .f.check { border-color: var(--warn-line); background: var(--warn); }
@@ -1788,13 +1789,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   var ROW_FIELDS = {
     sap: [
       { k: 'packDate', label: 'Packing date', hint: 'DD/MM/YYYY' },
-      { k: 'shift', label: 'Shift', hint: 'A / B / C', shiftChips: true },
+      { k: 'shift', label: 'Shift (from the clock)', hint: '', auto: true },
       { k: 'bag', label: 'Bag No (Big Bag No)', hint: '86', inputmode: 'numeric' },
       { k: 'weight', label: 'Actual net wt (kg)', hint: '1000', inputmode: 'decimal' }
     ],
     soap: [
       { k: 'weightDate', label: 'weighting date', hint: 'DD/MM/YYYY' },
-      { k: 'shift', label: 'Shift', hint: 'A / B / C', shiftChips: true },
+      { k: 'shift', label: 'Shift (from the clock)', hint: '', auto: true },
       { k: 'bag', label: 'Bag No (Big Bag No)', hint: '86', inputmode: 'numeric' },
       { k: 'date', label: 'Packing date (from the label)', hint: 'DD/MM/YYYY' },
       { k: 'weight', label: 'Actual net wt (kg)', hint: '1000', inputmode: 'decimal' }
@@ -1844,13 +1845,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
     return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
   }
-  /* the working day runs through shift C: 00:00-07:55 still belongs to yesterday */
+  /* the working day runs through shift C: the 00:00-07:59 hours belong to the
+     same date as the A and B shifts before them, exactly like the soap sheet */
   function effectiveDay() {
     var d = new Date();
-    var h = d.getHours(), m = d.getMinutes();
-    if (h < 7 || (h === 7 && m <= 55)) d.setDate(d.getDate() - 1);
+    if (d.getHours() < 8) d.setDate(d.getDate() - 1);
     var p = function (n) { return (n < 10 ? '0' : '') + n; };
     return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
+  }
+
+  /* the factory's shifts, the same ranges the soap app opens by:
+     A 08:00-15:59, B 16:00-23:59, C 00:00-07:59 */
+  function currentShift() {
+    var h = new Date().getHours();
+    if (h >= 8 && h <= 15) return 'A';
+    if (h >= 16 && h <= 23) return 'B';
+    return 'C';
   }
 
   /* label date == the day he is recording -> Saponification, otherwise Soap Bar.
@@ -2175,8 +2185,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   function applyParsed(item, parsed) {
     var vals = {};
     P.KEYS.forEach(function (k) { vals[k] = parsed.fields[k] ? (parsed.fields[k].value || '') : ''; });
-    vals.packDate = today();
-    vals.weightDate = today();
+    vals.packDate = effectiveDay();
+    vals.weightDate = effectiveDay();
+    vals.shift = currentShift();     /* the clock decides the shift, not the label */
     item.parsed = parsed;
     item.vals = vals;
     if (parsed.nominal && $('nominalIn')) { settings.nominal = parsed.nominal; $('nominalIn').value = parsed.nominal; saveSettings(); }
@@ -2224,9 +2235,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     var v = item.vals || {};
     var bag = v.bag ? 'B' + String(v.bag).replace(/^B/i, '') : '';
     if (item.mode === 'soap') {
-      return { id: item.rowId || uid(), no: nextNo('soap'), a: v.weightDate || today(), shift: v.shift || '', bag: bag, b: v.date || '', weight: v.weight || '', itemId: item.id };
+      return { id: item.rowId || uid(), no: nextNo('soap'), a: v.weightDate || effectiveDay(), shift: v.shift || '', bag: bag, b: v.date || '', weight: v.weight || '', itemId: item.id };
     }
-    return { id: item.rowId || uid(), no: nextNo('sap'), a: v.packDate || today(), shift: v.shift || '', bag: bag, weight: v.weight || '', itemId: item.id };
+    return { id: item.rowId || uid(), no: nextNo('sap'), a: v.packDate || effectiveDay(), shift: v.shift || '', bag: bag, weight: v.weight || '', itemId: item.id };
   }
   function nextNo(mode) { return settings.startNo[mode]++; }
 
@@ -2239,8 +2250,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     var bag = v.bag ? 'B' + String(v.bag).replace(/^B/i, '') : '';
     if (idx < 0) {
       var row = { id: uid(), no: nextNo(item.mode), shift: '', bag: '', weight: '' };
-      if (item.mode === 'soap') { row.a = v.weightDate || today(); row.b = v.date || ''; }
-      else { row.a = v.packDate || today(); }
+      if (item.mode === 'soap') { row.a = v.weightDate || effectiveDay(); row.b = v.date || ''; }
+      else { row.a = v.packDate || effectiveDay(); }
       row.autoNoDate = !!item.autoNoDate;
       row.shift = v.shift || ''; row.bag = bag; row.weight = v.weight || '';
       row.itemId = item.id;
@@ -2591,7 +2602,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   }
 
   function addEmptyRow(mode) {
-    var row = { id: uid(), no: nextNo(mode), a: today(), shift: '', bag: '', weight: '' };
+    var row = { id: uid(), no: nextNo(mode), a: effectiveDay(), shift: currentShift(), bag: '', weight: '' };
     if (mode === 'soap') row.b = '';
     rows[mode].push(row);
     saveRows(); renderTables();
@@ -2813,6 +2824,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     inp.value = val;
     inp.placeholder = f.hint || '';
     if (f.inputmode) inp.setAttribute('inputmode', f.inputmode);
+    if (f.auto) {
+      inp.readOnly = true;
+      inp.className = 'auto';
+      inp.title = 'Taken from the clock: shift ' + val;
+    }
     inp.addEventListener('input', function () {
       it.vals[f.k] = inp.value.trim();
       card.className = 'f ' + (it.vals[f.k] ? 'ok' : 'empty');
@@ -2856,22 +2872,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       });
       card.appendChild(chips);
     }
-    if (f.shiftChips) {
-      var ch = document.createElement('div');
-      ch.className = 'chips';
-      ['A', 'B', 'C'].forEach(function (s) {
-        var b = document.createElement('span');
-        b.className = 'chip' + (it.vals.shift === s ? ' on' : '');
-        b.textContent = s;
-        b.addEventListener('click', function () {
-          it.vals.shift = s;
-          syncRow(it);
-          renderFields(); renderQueue(); renderTables();
-        });
-        ch.appendChild(b);
-      });
-      card.appendChild(ch);
-    }
+
     return card;
   }
 
