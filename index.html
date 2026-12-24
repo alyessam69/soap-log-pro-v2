@@ -935,7 +935,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test46</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test47</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -3230,6 +3230,41 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   function micNativeAvailable() { var b = micBridge(); return !!(b && b.startNativeRec && b.stopNativeRec); }
   /* free any audio session the app itself may be holding before the page asks */
   function micReleaseNative() { var b = micBridge(); if (b && b.releaseMic) { try { b.releaseMic(); } catch (e) { } } }
+  /* ---- the phone's recorder: the page asks, then polls for the answer ----
+     The native side reports each step as a state the page can read (ShrBridge.recPoll).
+     Nothing depends on a single reply arriving: if the phone never says "recording",
+     the page says so and Stop still reaches the recorder. */
+  function nativePollOff() { if (VOICE.poll) { clearInterval(VOICE.poll); VOICE.poll = null; } }
+  function nativePollOn() { if (!VOICE.poll) VOICE.poll = setInterval(nativePollTick, 400); }
+  function nativePollRead() {
+    var b = micBridge(); if (!b || !b.recPoll) return null;
+    try { var raw = b.recPoll(); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+  function nativeCountFrom(t0) {
+    VOICE.nativeStarted = true;
+    if (VOICE.confirmTimer) { clearTimeout(VOICE.confirmTimer); VOICE.confirmTimer = null; }
+    var b = $('micBtn'); if (b) { b.textContent = '⏹ Stop'; b.classList.add('rec'); }
+    if (VOICE.tick) clearInterval(VOICE.tick);
+    voiceState('Listening… 0 s — tap Stop when you are done.', '');
+    VOICE.tick = setInterval(function () {
+      voiceState('Listening… ' + Math.round((Date.now() - t0) / 1000) + ' s — tap Stop when you are done.', '');
+    }, 1000);
+  }
+  function nativePollTick() {
+    var s = nativePollRead();
+    if (!s) return;
+    if (s.state === 'recording') {
+      if (!VOICE.nativeStarted) nativeCountFrom(Date.now());
+      return;
+    }
+    if (s.state === 'stopping') { voiceState('Stopping… tap Stop again if it does not come back.', ''); return; }
+    if (s.state === 'done' && s.b64 && VOICE.busy) { nativePollOff(); window.__recDone(s.b64, s.mime || 'audio/mp4'); return; }
+    if (s.state === 'error' && VOICE.busy) { nativePollOff(); window.__recErr(s.msg || 'the recorder failed'); return; }
+    if (s.state === 'idle' && VOICE.busy && !VOICE.nativeStarted) {
+      /* the recorder never got going */
+      voiceState('The phone has the microphone open but did not confirm. Tap Stop to try, or close the app and tap again.', 'bad');
+    }
+  }
   function voiceNativeBegin() {
     VOICE.native = true;
     VOICE.nativeStarted = false;
@@ -3244,44 +3279,60 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       return;
     }
     var b = $('micBtn'); if (b) { b.textContent = '⏹ Stop'; b.classList.add('rec'); }
-    /* the clock only starts when the phone answers that the recorder is really running */
     voiceState('Opening the microphone…', '');
+    nativePollOn();
+    /* if the phone has not confirmed in two seconds, say it plainly - Stop stays live */
+    if (VOICE.confirmTimer) clearTimeout(VOICE.confirmTimer);
+    VOICE.confirmTimer = setTimeout(function () {
+      if (VOICE.native && !VOICE.nativeStarted) {
+        voiceState('The phone has the microphone open but did not confirm. Tap Stop to try, or tap the mic again.', 'bad');
+        try { window.__shrDiag && window.__shrDiag('mic: no confirmation in 2 s'); } catch (e) { }
+      }
+    }, 2000);
   }
   window.__recStarted = function () {
     if (!VOICE.native || !VOICE.busy) return;
-    VOICE.nativeStarted = true;
-    var b = $('micBtn'); if (b) { b.textContent = '⏹ Stop'; b.classList.add('rec'); }
-    var t0 = Date.now();
-    voiceState('Listening… 0 s — tap Stop when you are done.', '');
-    if (VOICE.tick) clearInterval(VOICE.tick);
-    VOICE.tick = setInterval(function () {
-      voiceState('Listening… ' + Math.round((Date.now() - t0) / 1000) + ' s — tap Stop when you are done.', '');
-    }, 1000);
-    if (VOICE.timer) clearTimeout(VOICE.timer);
-    VOICE.timer = setTimeout(function () { voiceNativeStop(); }, 180000);
+    nativeCountFrom(Date.now());
     try { window.__shrDiag && window.__shrDiag('mic: recorder running on the phone'); } catch (e) { }
   };
+  window.__recState = function (st, m) {
+    try { window.__shrDiag && window.__shrDiag('mic: ' + st + (m ? ' — ' + m : '')); } catch (e) { }
+  };
   function voiceNativeStop() {
-    if (!VOICE.nativeStarted) return;
+    if (!VOICE.native) return;
     if (VOICE.timer) { clearTimeout(VOICE.timer); VOICE.timer = null; }
     if (VOICE.tick) { clearInterval(VOICE.tick); VOICE.tick = null; }
-    var b = $('micBtn'); if (b) { b.textContent = '🎤 Say the weights'; b.classList.remove('rec'); }
-    voiceState('Reading the recording…', '');
-    try { micBridge().stopNativeRec(); } catch (e) { VOICE.busy = false; voiceState('The recorder could not be stopped. Type the weights instead.', 'bad'); }
+    if (VOICE.confirmTimer) { clearTimeout(VOICE.confirmTimer); VOICE.confirmTimer = null; }
+    var b = $('micBtn'); if (b) { b.textContent = '⏹ Stop'; b.classList.add('rec'); }
+    voiceState('Stopping…', '');
+    try { micBridge().stopNativeRec(); }
+    catch (e) { voiceState('Stop could not be sent: ' + ((e && e.message) || 'unknown') + '. Tap again.', 'bad'); }
+    nativePollOn();
+    if (VOICE.stopTimer) clearTimeout(VOICE.stopTimer);
+    VOICE.stopTimer = setTimeout(function () {
+      if (VOICE.busy) voiceState('The recorder did not answer in 6 s. Tap Stop again, or close and reopen the app.', 'bad');
+    }, 6000);
   }
   window.__recErr = function (msg) {
     VOICE.busy = false; VOICE.native = false; VOICE.nativeStarted = false;
+    nativePollOff();
+    if (VOICE.stopTimer) { clearTimeout(VOICE.stopTimer); VOICE.stopTimer = null; }
+    if (VOICE.confirmTimer) { clearTimeout(VOICE.confirmTimer); VOICE.confirmTimer = null; }
     try { window.__shrDiag && window.__shrDiag('ERR mic: ' + String(msg || 'unknown')); } catch (e) { }
     var b = $('micBtn'); if (b) { b.textContent = '🎤 Say the weights'; b.classList.remove('rec'); }
     if (VOICE.timer) { clearTimeout(VOICE.timer); VOICE.timer = null; }
     if (VOICE.tick) { clearInterval(VOICE.tick); VOICE.tick = null; }
-    voiceState('The phone recorder could not start' + (msg ? ': ' + String(msg).slice(0, 120) : '') +
+    voiceState('The recorder could not start' + (msg ? ': ' + String(msg).slice(0, 160) : '') +
                '. Another app may be holding the microphone — close it and tap again.', 'bad');
   };
   window.__recDone = function (b64, mime) {
     VOICE.native = false; VOICE.nativeStarted = false;
+    nativePollOff();
+    if (VOICE.stopTimer) { clearTimeout(VOICE.stopTimer); VOICE.stopTimer = null; }
+    if (VOICE.confirmTimer) { clearTimeout(VOICE.confirmTimer); VOICE.confirmTimer = null; }
     if (!b64) { VOICE.busy = false; voiceState('Nothing was recorded — try again.', 'bad'); return; }
-    voiceState('Asking Gemini what it heard…', '');
+    var kb = Math.max(1, Math.round(String(b64).length * 3 / 4 / 1024));
+    voiceState('Got ' + kb + ' KB — asking Gemini what it heard…', '');
     askGemini(b64, 0, VOICE_PROMPT, mime || 'audio/mp4').then(function (d) { VOICE.busy = false; voiceShow(d); })
       .catch(function (e) { VOICE.busy = false; voiceState((e && e.message) || 'Could not read the recording — type the weights instead.', 'bad'); });
   };
@@ -4068,10 +4119,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var mb = $('micBtn');
       if (!mb) return;
       mb.addEventListener('click', function () {
-        if (VOICE.native) {
-          if (!VOICE.nativeStarted) { try { window.__shrDiag && window.__shrDiag('mic: still opening, the tap is ignored'); } catch (e) { } return; }
-          voiceNativeStop(); return;
-        }
+        if (VOICE.native) { voiceNativeStop(); return; }
         if (VOICE.rec && VOICE.rec.state === 'recording') voiceStop();
         else voiceStart();
       });
