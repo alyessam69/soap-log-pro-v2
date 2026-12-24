@@ -932,7 +932,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test30</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test31</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -2409,11 +2409,43 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   }
 
   /* ---------- photos ---------- */
+  /* The reader works at 1600 px on the long side (nativeCanvas) and the weight display is
+     read from a 1600 px copy of the whole photo, so a full-size camera image is never
+     needed: keeping one is what made a batch of photos heavy. Each photo is drawn once
+     into a canvas at that size, and that canvas is what the page keeps; the thumbnail
+     URL is made from the same small copy. */
+  var MAX_SIDE = 1600;
   function loadImg(file) {
     return new Promise(function (res) {
       var url = URL.createObjectURL(file);
       var img = new Image();
-      img.onload = function () { res({ img: img, url: url }); };
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+          var f = Math.min(1, MAX_SIDE / Math.max(w, h));
+          if (f < 1) {
+            var c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(w * f)); c.height = Math.max(1, Math.round(h * f));
+            var g = c.getContext('2d');
+            g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+            g.drawImage(img, 0, 0, c.width, c.height);
+            try { URL.revokeObjectURL(url); } catch (e) { }
+            var small = url;
+            try {
+              if (c.toBlob) {
+                c.toBlob(function (b) {
+                  if (b) { try { small = URL.createObjectURL(b); } catch (e) { } }
+                  res({ img: c, url: small });
+                }, 'image/jpeg', 0.9);
+                return;
+              }
+            } catch (e) { }
+            res({ img: c, url: small });
+            return;
+          }
+        } catch (e) { }
+        res({ img: img, url: url });
+      };
       img.onerror = function () { res(null); };
       img.src = url;
     });
@@ -2437,8 +2469,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       if (i >= arr.length) { renderQueue(); processQueue(); return Promise.resolve(added); }
       var file = arr[i], idx = i + 1;
       i++;
-      if (arr.length > 1) setStatus('Loading photo ' + idx + ' of ' + arr.length + '…', idx / arr.length * 0.05);
-      else setStatus('Loading photos…', 0.02);
+      setStatus('Opening photo ' + idx + ' of ' + arr.length + '…', idx / arr.length * 0.05);
       return loadImg(file).then(function (r) {
         if (!r) { toast('Cannot open ' + (file.name || 'photo')); }
         else {
