@@ -3425,6 +3425,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     });
   }
 
+  var SHEET_NAME = { sap: 'Saponification Packaing', soap: 'Soap Bar Noodles' };
+  var XLSX_TYPES = [{ description: 'Excel workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }];
+
   function errText(e) { return (e && e.message) ? e.message : String(e); }
   function writeMsg(html, kind) {
     var box = $('writeMsg');
