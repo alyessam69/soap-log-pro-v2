@@ -1,4 +1,4 @@
-const CACHE_NAME = 'soap-pro-v2-cache-v36';
+const CACHE_NAME = 'soap-pro-v2-cache-v37';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './vendor/exceljs.min.js'];
 
 self.addEventListener('install', event => {

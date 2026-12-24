@@ -935,7 +935,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test40</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test43</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -3188,7 +3188,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
 
 
   /* ---------- voice entry: he says the weights, they land in the empty slots ---------- */
-  var VOICE = { rec: null, stream: null, chunks: [], timer: null, busy: false, items: [], mode: 'soap' };
+  var VOICE = { rec: null, stream: null, chunks: [], timer: null, tick: null, busy: false, items: [], mode: 'soap', native: false };
   var VOICE_PROMPT = 'This is a recording of a soap factory worker talking freely in Egyptian Arabic while he weighs gunny bags. ' +
     'He may chat, count, repeat himself, or talk about other things. Pull out ONLY the bag weights he says, in the order he says them, ' +
     'and nothing else. Numbers are often spoken as words rather than digits: "ألف وستة" = 1006, "ألف وسبعة" = 1007, "ألف واتناشر" = 1012, ' +
@@ -3208,13 +3208,84 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
   }
 
+  /* the Android side of the microphone: what the OS says, and asking for it */
+  function micBridge() { try { return (window.ShrBridge && window.ShrBridge.micState) ? window.ShrBridge : null; } catch (e) { return null; } }
+  function micAndroidState() {
+    var b = micBridge();
+    if (!b) return 'n/a';
+    try { return String(b.micState()); } catch (e) { return 'err'; }
+  }
+  function askAndroidMic() {
+    var b = micBridge();
+    if (!b || !b.askMic) return Promise.resolve('n/a');
+    return new Promise(function (res) {
+      var done = false;
+      window.__micPermission = function (v) { if (done) return; done = true; res(String(v)); };
+      try { b.askMic(); } catch (e) { if (!done) { done = true; res('err'); } }
+      setTimeout(function () { if (!done) { done = true; res('timeout'); } }, 20000);
+    });
+  }
+
+  /* the phone's own recorder, used when the WebView refuses the page a microphone */
+  function micNativeAvailable() { var b = micBridge(); return !!(b && b.startNativeRec && b.stopNativeRec); }
+  function voiceNativeBegin() {
+    VOICE.native = true;
+    VOICE.busy = true;
+    try { micBridge().startNativeRec(); }
+    catch (e) { VOICE.busy = false; VOICE.native = false; voiceState('The phone recorder would not start. Type the weights instead.', 'bad'); return; }
+    var b = $('micBtn'); if (b) { b.textContent = '⏹ Stop'; b.classList.add('rec'); }
+    var t0 = Date.now();
+    voiceState('Listening… 0 s — tap Stop when you are done.', '');
+    VOICE.tick = setInterval(function () {
+      voiceState('Listening… ' + Math.round((Date.now() - t0) / 1000) + ' s — tap Stop when you are done.', '');
+    }, 1000);
+    VOICE.timer = setTimeout(function () { voiceNativeStop(); }, 180000);
+  }
+  function voiceNativeStop() {
+    if (VOICE.timer) { clearTimeout(VOICE.timer); VOICE.timer = null; }
+    if (VOICE.tick) { clearInterval(VOICE.tick); VOICE.tick = null; }
+    var b = $('micBtn'); if (b) { b.textContent = '🎤 Say the weights'; b.classList.remove('rec'); }
+    voiceState('Reading the recording…', '');
+    try { micBridge().stopNativeRec(); } catch (e) { VOICE.busy = false; voiceState('The recorder could not be stopped. Type the weights instead.', 'bad'); }
+  }
+  window.__recErr = function () {
+    VOICE.busy = false; VOICE.native = false;
+    voiceState('The phone recorder failed to start. Type the weights instead. [native]', 'bad');
+  };
+  window.__recDone = function (b64, mime) {
+    VOICE.native = false;
+    if (!b64) { VOICE.busy = false; voiceState('Nothing was recorded — try again.', 'bad'); return; }
+    voiceState('Asking Gemini what it heard…', '');
+    askGemini(b64, 0, VOICE_PROMPT, mime || 'audio/mp4').then(function (d) { VOICE.busy = false; voiceShow(d); })
+      .catch(function (e) { VOICE.busy = false; voiceState((e && e.message) || 'Could not read the recording — type the weights instead.', 'bad'); });
+  };
+
   function voiceStart() {
     if (VOICE.busy) return;
     if (!aiKey()) { voiceState('No Gemini key saved — paste your free key above first.', 'bad'); return; }
     if (!micSupported()) { voiceState('This browser cannot record sound.', 'bad'); return; }
     VOICE.busy = true;
     voiceState('Opening the microphone…', '');
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    var st0 = micAndroidState();
+    /* if the app has not been granted the mic yet, ask now and wait for the answer
+       before the page tries: the WebView cannot capture without it */
+    (st0 === 'denied' ? askAndroidMic() : Promise.resolve(st0)).then(function (state) {
+      if (state === 'denied') {
+        var e2 = new Error('android permission denied');
+        e2.name = 'NotAllowedError';
+        throw e2;
+      }
+      return navigator.mediaDevices.getUserMedia({ audio: true }).catch(function (e) {
+        /* the WebView grants on its first ask and sometimes only lets the second
+           request through, so one quiet retry before giving up */
+        if (e && e.name === 'NotAllowedError') {
+          return new Promise(function (r) { setTimeout(r, 400); }).then(function () {
+            return navigator.mediaDevices.getUserMedia({ audio: true });
+          });
+        }
+        throw e;
+      });
+    }).then(function (stream) {
       VOICE.stream = stream;
       var types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg'];
       var mt = '';
@@ -3239,10 +3310,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       VOICE.timer = setTimeout(function () { try { if (rec.state !== 'inactive') rec.stop(); } catch (e) { } }, 180000);
     }).catch(function (e) {
       VOICE.busy = false;
-      var m = (e && e.name === 'NotAllowedError') ? 'Microphone permission was refused — type the weights instead.'
-            : (e && e.name === 'NotFoundError') ? 'No microphone on this device — type the weights instead.'
-            : 'Could not open the microphone — type the weights instead.';
-      voiceState(m, 'bad');
+      voiceStopTracks();
+      var nm = (e && e.name) || 'Error';
+      /* the WebView said no: record with the phone itself, which the app is allowed */
+      if ((nm === 'NotAllowedError' || nm === 'SecurityError' || nm === 'NotSupportedError') && micNativeAvailable()) {
+        voiceNativeBegin();
+        return;
+      }
+      var head = (nm === 'NotAllowedError') ? 'The microphone was blocked.'
+               : (nm === 'NotFoundError') ? 'No microphone was found on this device.'
+               : (nm === 'NotReadableError') ? 'The microphone is busy or unreadable.'
+               : (nm === 'SecurityError') ? 'The page is not allowed to use the microphone.'
+               : 'Could not open the microphone.';
+      /* the whole line is the diagnosis: the browser's own error name, what Android
+         says about the permission, and whether the page counts as secure */
+      var astate = micAndroidState();
+      var why = ' [' + nm + ' · ' + astate + ' · origin: ' + location.origin + ' · secure: ' + (window.isSecureContext ? 'yes' : 'no') +
+                (e && e.message ? ' · ' + String(e.message).slice(0, 60) : '') + ']';
+      var hint = (astate === 'denied')
+        ? ' The app is not allowed the microphone: turn it on in Settings > Apps > Soap Log > Permissions > Microphone, then tap again.'
+        : ' Tap again to retry, or type the weights instead.';
+      voiceState(head + why + hint, 'bad');
       var b = $('micBtn'); if (b) { b.textContent = '🎤 Say the weights'; b.classList.remove('rec'); }
     });
   }
@@ -3944,6 +4032,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var mb = $('micBtn');
       if (!mb) return;
       mb.addEventListener('click', function () {
+        if (VOICE.native) { voiceNativeStop(); return; }
         if (VOICE.rec && VOICE.rec.state === 'recording') voiceStop();
         else voiceStart();
       });
