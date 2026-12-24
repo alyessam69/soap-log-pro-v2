@@ -2124,10 +2124,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     rows.forEach(function (r) {
       var g = groups[key(r)];
       var av = '';
-      if (g[0] === r) {
-        var p = g.map(function (x) { return parseFloat(x.variancePct); }).filter(function (v) { return isFinite(v); });
-        if (p.length) av = trimNum(p.reduce(function (a, b) { return a + b; }, 0) / p.length);
-      }
+      var p = g.map(function (x) { return parseFloat(x.variancePct); }).filter(function (v) { return isFinite(v); });
+      if (p.length) av = trimNum(p.reduce(function (a, b) { return a + b; }, 0) / p.length);
       lines.push(r.cols.concat([av]).join('\t'));
     });
     return lines;
@@ -2986,11 +2984,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     return list.map(function (r) {
       var c = computeRow(r, mode);
       var g = groups[(r.a || '') + '|' + (r.shift || '')];
+      /* the Daily Av% is the group's number, so every row of the group carries
+         it: his sheet merges those cells, and a merged cell only shows a value
+         when the rows under it all have one (Aly, 2026-12-24) */
       var av = '';
-      if (g && g[0] === r) {
-        var pcts = g.map(function (x) { return parseFloat(computeRow(x, mode).vPct); }).filter(function (v) { return isFinite(v); });
-        if (pcts.length) av = P.trimNum(pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length);
-      }
+      var pcts = (g || []).map(function (x) { return parseFloat(computeRow(x, mode).vPct); }).filter(function (v) { return isFinite(v); });
+      if (pcts.length) av = P.trimNum(pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length);
       return { row: r, vKg: c.vKg, vPct: c.vPct, av: av };
     });
   }
@@ -3141,9 +3140,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
 
   /* the copy starts at the date column: he types the No himself in the sheet */
   function copyTable(mode) {
-    var lines = tsvFromTable(mode).map(function (l) { return l.split('\t').slice(1).join('\t'); });
-    if (!lines.length) { toast('No rows in ' + MODE_NAME[mode]); return; }
-    copyText(lines.join('\n'), 'Copied ' + lines.length + ' row(s) — ' + MODE_NAME[mode]);
+    var data = tableData(mode);
+    if (!data.length) { toast('No rows in ' + MODE_NAME[mode]); return; }
+    /* his sheet keeps every day+shift together, with one merged Daily Av% cell
+       over the group, so the block is ordered that way: day, then shift, then
+       bag. The No is not in the block — he types it in the sheet. */
+    data = data.slice().sort(function (x, y) {
+      var a = bagDayKey(x.row.a), b = bagDayKey(y.row.a);
+      if (a !== b) return a - b;
+      var sh = String(x.row.shift || '').localeCompare(String(y.row.shift || ''));
+      if (sh) return sh;
+      var bx = parseInt(String(x.row.bag || '').replace(/\D/g, ''), 10) || 0;
+      var by = parseInt(String(y.row.bag || '').replace(/\D/g, ''), 10) || 0;
+      return bx - by;
+    });
+    var lines = data.map(function (d) {
+      var r = d.row;
+      var cells = mode === 'soap'
+        ? [r.a, r.shift, r.bag, r.b, r.weight, d.vKg, d.vPct, d.av]
+        : [r.a, r.shift, r.bag, r.weight, d.vKg, d.vPct, d.av];
+      return cells.map(function (v) { return v == null ? '' : String(v); }).join('\t');
+    });
+    copyText(lines.join('\n'), 'Copied ' + lines.length + ' row(s) — ' + MODE_NAME[mode] + ', grouped by day and shift');
   }
 
   /* ---------- Write into Excel: both tables, one workbook, one action ---------- */
@@ -3203,13 +3221,179 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     });
   }
 
+  /* ---------- Write into Excel: the same engine and the same rules as the
+     shift page. His rule (2026-12-24): the rows go in at the first cell that
+     has no data, the file keeps its own name, and nothing else in the workbook
+     changes — every sheet, formula, merge and format stays exactly as it was.
+     So the workbook is read and written with ExcelJS (not a rebuilt sheet) and
+     saved back into the same file. */
+  var BAG_COL = {
+    soap: { no: 2, d1: 3, shift: 4, bag: 5, d2: 6, wt: 7, vkg: 8, vpct: 9, av: 10, last: 10 },
+    sap:  { no: 2, d1: 3, shift: 4, bag: 5, d2: 0, wt: 6, vkg: 7, vpct: 8, av: 9, last: 9 }
+  };
+
+  function bagEngine() {
+    if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
+    return new Promise(function (res, rej) {
+      var sc = document.createElement('script');
+      sc.src = 'vendor/exceljs.min.js';
+      sc.onload = function () { res(window.ExcelJS); };
+      sc.onerror = function () { rej(new Error('the Excel engine file is missing (vendor/exceljs.min.js)')); };
+      document.head.appendChild(sc);
+    });
+  }
+  function bagBlankCell(v) { return v === null || v === undefined || String(v).trim() === ''; }
+  function bagSerial(dmy) {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(dmy || '').trim());
+    if (!m) return null;
+    return (Date.UTC(+m[3], +m[2] - 1, +m[1]) - Date.UTC(1899, 11, 30)) / 86400000;
+  }
+  function bagColLetter(n) {
+    var s = '';
+    while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+    return s;
+  }
+  function bagXlSheet(book, name) {
+    var want = String(name).trim().toLowerCase();
+    var list = book.worksheets || [];
+    for (var i = 0; i < list.length; i++) if (String(list[i].name).trim().toLowerCase() === want) return list[i];
+    return null;
+  }
+  function bagXlHeaderRow(ws, c) {
+    for (var r = 1; r <= 12; r++) {
+      var v = String(ws.getCell(r, c.no).value == null ? '' : ws.getCell(r, c.no).value).trim().toLowerCase();
+      if (v === 'no') return r;
+    }
+    return 0;
+  }
+  /* a row holds a real reading when its bag or its weight is filled */
+  function bagXlHasData(ws, r, c) {
+    return !bagBlankCell(ws.getCell(r, c.wt).value) || !bagBlankCell(ws.getCell(r, c.bag).value);
+  }
+  /* where the block goes: first the rows the sheet already numbered and left
+     empty (their No and their own format stay), then below its last used row */
+  function bagXlPlan(ws, c, count) {
+    var hr = bagXlHeaderRow(ws, c);
+    if (!hr) return null;
+    var lastUsed = hr, lastData = hr, lastNo = 0;
+    ws.eachRow({ includeEmpty: false }, function (row, rn) {
+      if (rn <= hr) return;
+      var any = false, col;
+      for (col = c.no; col <= c.last; col++) { if (!bagBlankCell(ws.getCell(rn, col).value)) { any = true; break; } }
+      if (any && rn > lastUsed) lastUsed = rn;
+      if (bagXlHasData(ws, rn, c) && rn > lastData) lastData = rn;
+      var n = parseInt(ws.getCell(rn, c.no).value, 10);
+      if (isFinite(n) && n > lastNo) lastNo = n;
+    });
+    var slots = [], r;
+    for (r = lastData + 1; r <= lastUsed; r++) {
+      var n2 = parseInt(ws.getCell(r, c.no).value, 10);
+      if (isFinite(n2) && !bagXlHasData(ws, r, c)) slots.push({ row: r, no: n2, kept: true });
+    }
+    var targets = [], i = 0;
+    while (i < count && i < slots.length) { targets.push(slots[i]); i++; }
+    var next = lastUsed + 1, no = lastNo;
+    while (i < count) { no++; targets.push({ row: next, no: no, kept: false }); next++; i++; }
+    return { header: hr, targets: targets, lastUsed: lastUsed, lastData: lastData, lastNo: lastNo, slots: slots };
+  }
+  /* the rows in the order his sheet groups them: day, then shift, then bag */
+  function bagDayKey(v) {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v || '').trim());
+    return m ? (+m[3]) * 10000 + (+m[2]) * 100 + (+m[1]) : 0;
+  }
+  function bagSortRows(mode) {
+    return rows[mode].slice().sort(function (x, y) {
+      var a = bagDayKey(x.a), b = bagDayKey(y.a);
+      if (a !== b) return a - b;
+      var s = String(x.shift || '').localeCompare(String(y.shift || ''));
+      if (s) return s;
+      var bx = parseInt(String(x.bag || '').replace(/\D/g, ''), 10) || 0;
+      var by = parseInt(String(y.bag || '').replace(/\D/g, ''), 10) || 0;
+      return bx - by;
+    });
+  }
+  function bagXlCopyStyle(ws, from, to, c) {
+    for (var col = c.no; col <= c.last; col++) {
+      var src = ws.getCell(from, col), cell = ws.getCell(to, col);
+      try { if (src && src.style) cell.style = JSON.parse(JSON.stringify(src.style)); } catch (e) { }
+    }
+    try { var hh = ws.getRow(from).height; if (hh) ws.getRow(to).height = hh; } catch (e2) { }
+  }
+  function bagXlPut(cell, v, kind) {
+    if (v === null || v === undefined || v === '') { cell.value = null; return; }
+    if (kind === 'date') {
+      var ser = bagSerial(v);
+      if (ser === null) { cell.value = String(v); return; }
+      cell.value = ser;                     /* the sheet's own date format stays */
+      if (!cell.numFmt || cell.numFmt === 'General') cell.numFmt = 'dd/mm/yyyy';
+      return;
+    }
+    if (kind === 'num') {
+      var n = parseFloat(String(v).replace(/,/g, ''));
+      cell.value = isFinite(n) ? parseFloat(n.toFixed(2)) : String(v);
+      return;
+    }
+    cell.value = String(v);
+  }
+  function bagXlWriteRow(ws, t, c, row, mode, tmplRow) {
+    if (!t.kept && tmplRow) bagXlCopyStyle(ws, tmplRow, t.row, c);
+    if (!t.kept) bagXlPut(ws.getCell(t.row, c.no), t.no, 'num');
+    bagXlPut(ws.getCell(t.row, c.d1), mode === 'soap' ? row.a : row.a, 'date');
+    bagXlPut(ws.getCell(t.row, c.shift), row.shift || '', 'text');
+    bagXlPut(ws.getCell(t.row, c.bag), row.bag || '', 'text');
+    if (mode === 'soap') bagXlPut(ws.getCell(t.row, c.d2), row.b || '', 'date');
+    bagXlPut(ws.getCell(t.row, c.wt), row.weight || '', 'num');
+    /* the variance columns are the sheet's own arithmetic: fill them only when
+       the row is new, never overwrite a formula the sheet already carries */
+    var kg = ws.getCell(t.row, c.vkg), pct = ws.getCell(t.row, c.vpct);
+    if (bagBlankCell(kg.value)) kg.value = { formula: bagColLetter(c.wt) + t.row + '-1000' };
+    if (bagBlankCell(pct.value)) pct.value = { formula: '(' + bagColLetter(c.vkg) + t.row + '/1000)*100' };
+  }
+  /* the Daily Av% is one merged cell over the rows of a day+shift group, like
+     his sheet: =AVERAGE of the variance % column of those rows */
+  function bagXlDailyAv(ws, c, targets) {
+    if (!targets.length) return;
+    /* his template keeps a merged Daily Av% cell over every 3 rows; a group of
+       two bags, or of one, must not sit under somebody else's merge, so the
+       merges that lie inside the rows we are writing are dropped first and the
+       block is merged again per day+shift */
+    var rowsIn = targets.map(function (t) { return t.row; }).sort(function (a, b) { return a - b; });
+    var minR = rowsIn[0], maxR = rowsIn[rowsIn.length - 1];
+    var letter = bagColLetter(c.av);
+    (ws.model.merges || []).slice().forEach(function (m) {
+      var mm = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(m);
+      if (!mm || mm[1] !== letter || mm[3] !== letter) return;
+      var a = +mm[2], b = +mm[4];
+      if (a >= minR && b <= maxR) { try { ws.unMergeCells(a, c.av, b, c.av); } catch (e) { } }
+    });
+    var groups = {}, order = [];
+    targets.forEach(function (t) {
+      var k = t.date + '|' + t.shift;
+      if (!groups[k]) { groups[k] = []; order.push(k); }
+      groups[k].push(t);
+    });
+    order.forEach(function (k) {
+      var g = groups[k];
+      var rowsIn = g.map(function (t) { return t.row; });
+      var contiguous = rowsIn.every(function (r, i) { return i === 0 || r === rowsIn[i - 1] + 1; });
+      var r0 = rowsIn[0], r1 = rowsIn[rowsIn.length - 1];
+      var f = 'AVERAGE(' + bagColLetter(c.vpct) + r0 + ':' + bagColLetter(c.vpct) + r1 + ')';
+      if (g.length > 1 && contiguous) {
+        try { ws.mergeCells(r0, c.av, r1, c.av); } catch (e) { }
+        ws.getCell(r0, c.av).value = { formula: f };
+      } else {
+        g.forEach(function (t) { ws.getCell(t.row, c.av).value = { formula: 'AVERAGE(' + bagColLetter(c.vpct) + t.row + ':' + bagColLetter(c.vpct) + t.row + ')' }; });
+      }
+    });
+  }
+
   async function writeBothIntoExcel(btn) {
-    if (typeof XLSX === 'undefined') { writeMsg('The Excel engine did not load. Check the connection and reload the page.', 'no'); return; }
     var modes = ['sap', 'soap'].filter(function (m) { return rows[m].length > 0; });
     if (!modes.length) { toast('No rows in either table'); return; }
-
-    var file = null, handle = null, destHandle = null;
+    var handle = null, file = null;
+    if (btn) { btn.disabled = true; btn.textContent = 'Opening the workbook…'; }
     try {
+      var ExcelJS = await bagEngine();
       if (window.showOpenFilePicker) {
         var picked = await window.showOpenFilePicker({ types: XLSX_TYPES, multiple: false });
         handle = picked[0];
@@ -3218,97 +3402,59 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         file = await pickFileFallback();
         if (!file) return;
       }
-    } catch (e) {
-      if (e && e.name === 'AbortError') return;
-      writeMsg('Could not open the workbook: ' + errText(e), 'no');
-      return;
-    }
-
-    if (btn) { btn.disabled = true; btn.textContent = 'Reading the workbook…'; }
-    try {
-      var buf = await file.arrayBuffer();
-
-      /* 1. read where each sheet ends and what its last No is */
-      var wanted = modes.map(function (m) { return SHEET_NAME[m]; });
-      var wbRead = XLSX.read(new Uint8Array(buf), { type: 'array' });
-      var info = {};
-      wanted.forEach(function (n) { info[n] = wbRead.Sheets[n] ? { present: true } : { missing: true }; });
-      var missing = wanted.filter(function (n) { return info[n] && info[n].missing; });
-      if (missing.length) {
-        writeMsg('This workbook has no sheet called <b>' + missing.join('</b>, <b>') + '</b>. Nothing was written. Sheets found: ' +
-          Object.keys(XLSX.read(new Uint8Array(buf), { type: 'array' }).Sheets).join(', '), 'no');
-        return;
-      }
-
-      /* 2. number the tables from the sheets, so what he sees is what lands */
-      var plans = {};
+      if (btn) btn.textContent = 'Writing into the workbook…';
+      var book = await new ExcelJS.Workbook().xlsx.load(await file.arrayBuffer());
+      var done = [], wrote = 0;
       modes.forEach(function (m) {
-        plans[m] = bagPlanSheet(XLSX, wbRead, SHEET_NAME[m], rows[m].length);
-        applyPlan(m, plans[m]);
-      });
-
-      /* 3. write both blocks */
-      var blocks = modes.map(function (m) { return { sheet: SHEET_NAME[m], rows: linesOf(m) }; });
-      var res = bagWriteBlocks(XLSX, buf, blocks);
-
-      /* 4. save */
-      var savedBytes = res.bytes, savedName = '';
-      if (window.showSaveFilePicker) {
-        destHandle = await window.showSaveFilePicker({
-          suggestedName: file.name.replace(/\.xlsx$/i, '') + ' (with bag rows).xlsx',
-          types: XLSX_TYPES
+        var c = BAG_COL[m];
+        var ws = bagXlSheet(book, SHEET_NAME[m]);
+        if (!ws) { done.push('⚠ <b>' + SHEET_NAME[m] + '</b>: no sheet with that name — ' + MODE_NAME[m] + ' skipped'); return; }
+        var list = bagSortRows(m);
+        var plan = bagXlPlan(ws, c, list.length);
+        if (!plan) { done.push('⚠ <b>' + ws.name + '</b>: the header row was not found'); return; }
+        var tmplRow = plan.lastData || plan.header + 1;
+        var targets = [];
+        list.forEach(function (row, i) {
+          var t = plan.targets[i];
+          if (!t) return;
+          t.date = row.a; t.shift = row.shift || '';
+          bagXlWriteRow(ws, t, c, row, m, tmplRow);
+          row.no = t.no;
+          targets.push(t);
+          wrote++;
         });
-        var w = await destHandle.createWritable();
-        await w.write(new Uint8Array(res.bytes));
+        bagXlDailyAv(ws, c, targets);
+        var r0 = targets.length ? targets[0].row : 0, r1 = targets.length ? targets[targets.length - 1].row : 0;
+        done.push('✓ <b>' + ws.name + '</b>: ' + targets.length + ' row(s) in row ' + r0 + (r1 !== r0 ? '–' + r1 : '') +
+          ', No ' + targets[0].no + (targets.length > 1 ? '–' + targets[targets.length - 1].no : '') +
+          (plan.slots.length ? ' · ' + Math.min(plan.slots.length, targets.length) + ' into rows the sheet had already numbered' : ''));
+      });
+      saveRows(); renderTables();
+      var buf = await book.xlsx.writeBuffer();
+      var savedName = (handle && handle.name) || file.name || 'workbook.xlsx';
+      if (handle && typeof handle.createWritable === 'function') {
+        var w = await handle.createWritable();
+        await w.write(buf);
         await w.close();
-        var back = await destHandle.getFile();
-        savedBytes = await back.arrayBuffer();
-        savedName = back.name;
+        done.push('The same file was updated in place: <b>' + savedName + '</b> — no copy, no new name.');
       } else {
-        var blob = new Blob([res.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-        var name = file.name.replace(/\.xlsx$/i, '') + ' (with bag rows).xlsx';
         var a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = name;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+        a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        a.download = savedName;                       /* his name, not a new one */
+        document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-        savedName = name;
+        done.push('Saved as <b>' + savedName + '</b> (this browser cannot write into the file in place — replace the old file with it, same name).');
       }
-
-      /* 5. read the saved file back and confirm where each block landed */
-      var check = bagVerifyBlocks(XLSX, savedBytes, res.written);
-      var okAll = check.every(function (c) { return c.ok; });
-      var lines = res.written.map(function (w, k) {
-        var c = check[k];
-        var range = w.count === 1 ? ('No ' + w.firstNo) : ('No ' + w.firstNo + '–' + w.lastNo);
-        var rowsTxt = w.count === 1 ? ('row ' + w.firstRow) : ('rows ' + w.firstRow + '–' + w.lastRow);
-        var how;
-        if (w.mode === 'slots') how = 'into the rows the sheet had already numbered, data only, numbers untouched';
-        else if (w.mode === 'mixed') how = 'the first ' + w.keptNumbers + ' into the rows the sheet had already numbered (' +
-          'No ' + w.targets[0].no + '–' + w.targets[w.keptNumbers - 1].no + '), ' + w.newNumbers + ' more numbered from ' +
-          (w.sheetLastNoBefore + 1);
-        else if (w.mode === 'fresh') how = 'the sheet had no numbers, so they start at 1';
-        else how = 'numbered on from the sheet\'s last No ' + w.sheetLastNoBefore;
-        return (c.ok ? '✓ ' : '⚠ ') + '<b>' + w.sheet + '</b>: ' + w.count + ' row(s) in ' + rowsTxt + ', ' +
-          range + ' — ' + how;
-      });
-      modes.forEach(function (m) {
-        if (rows[m].length === 0) lines.push('– ' + SHEET_NAME[m] + ': nothing to write, the table is empty');
-      });
-      lines.push(okAll
-        ? 'Checked by reading <b>' + savedName + '</b> back: every row is on the sheet, at the expected row, with the expected No.'
-        : 'The saved file did not read back as expected. Open it and check before trusting it.');
-      writeMsg(lines.join('<br>'), okAll ? 'ok' : 'wn');
-      toast('Wrote ' + res.written.reduce(function (a, w) { return a + w.count; }, 0) + ' row(s) into ' + savedName);
+      writeMsg(done.join('<br>'), 'ok');
+      toast('Wrote ' + wrote + ' row(s) into ' + savedName);
     } catch (e) {
       if (e && e.name === 'AbortError') return;
-      writeMsg('Write failed: ' + errText(e), 'no');
+      writeMsg('Write failed: ' + errText(e) + '<br>Nothing was written — the file is untouched.', 'no');
     } finally {
       if (btn) { btn.disabled = false; btn.textContent = '📊 Write both tables into Excel'; }
     }
   }
+
 
   function addEmptyRow(mode) {
     var row = { id: uid(), no: nextNo(mode), a: effectiveDay(), shift: currentShift(), bag: '', weight: '' };
