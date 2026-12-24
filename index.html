@@ -932,7 +932,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test29</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test30</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -2645,8 +2645,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         return paddleLines(read, bc, { maxSide: 1280, detThresh: 0.2, minPix: 20 }).then(function (sec) {
           var p2 = P.parse(sec.lines);
           var aVal = (p2.fields.bag && p2.fields.bag.value) ? String(p2.fields.bag.value) : '';
-          var aConf = (p2.fields.bag && (p2.fields.bag.ocrConf || p2.fields.bag.conf))
-            ? (p2.fields.bag.ocrConf || p2.fields.bag.conf) : 0;
+          var aConf = (p2.fields.bag && typeof p2.fields.bag.ocrConf === 'number')
+            ? p2.fields.bag.ocrConf
+            : ((p2.fields.bag && p2.fields.bag.conf) ? p2.fields.bag.conf : 0);
           window.__ocr2dbg.crop = aVal + '/' + aConf;
           /* the wide crop has already read the number with confidence: the sweep over
              100 windows cannot improve on it, so it is not run (it used to run anyway,
@@ -3890,27 +3891,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     /* the same PaddleOCR reader the label path uses. This button used to start the old
        Tesseract worker, which put two OCR engines in memory at once. */
     getPaddle().then(function (read) {
-      return paddleLines(read, canvas, { maxSide: 1280, detThresh: 0.2, minPix: 15 }).then(function (res) {
-        return res.lines.map(function (l) { return l.text; }).join('\n');
+      return paddleLines(read, canvas, { maxSide: 1280, detThresh: 0.2, minPix: 15 }).then(function (pl) {
+        var text = pl.lines.map(function (l) { return l.text; }).join('\n');
+        var res = P.readRegion(text, key);
+        if (res.value || (res.candidates && res.candidates.length)) return { text: text, res: res };
+        /* the line detector found nothing in the box: read the whole selection as one
+           box, which is what a single number or word in a tight crop needs */
+        return read.readBox(pl.rgb, canvas.width, canvas.height, [0, 0, canvas.width, canvas.height])
+          .then(function (one) {
+            var direct = String((one && one.text) || '').trim();
+            if (!direct) return { text: text, res: res };
+            var r2 = P.readRegion(direct, key);
+            if (r2 && (r2.value || (r2.candidates && r2.candidates.length))) return { text: direct, res: r2 };
+            return { text: text.trim() ? text : direct, res: res };
+          }).catch(function () { return { text: text, res: res }; });
       });
-    }).then(function (text) {
-      var res = P.readRegion(text, key);
+    }).then(function (out) {
+      var text = out.text, res = out.res;
       if (!it.parsed) it.parsed = { fields: {} };
       if (!it.parsed.fields[key]) it.parsed.fields[key] = {};
       it.parsed.fields[key].raw = 'Selected area: ' + (text || '—').slice(0, 120);
       it.parsed.fields[key].candidates = res.candidates || [];
-      if (!res.value && !(res.candidates && res.candidates.length)) {
-        /* the line detector found nothing in the box: read the whole selection as one
-           box, which is what a single number or word in a tight crop needs */
-        return read.readBox(res.rgb, canvas.width, canvas.height, [0, 0, canvas.width, canvas.height])
-          .then(function (one) {
-            var r2 = P.readRegion(String((one && one.text) || ''), key);
-            if (r2 && (r2.value || (r2.candidates && r2.candidates.length))) return r2;
-            return res;
-          }).catch(function () { return res; });
-      }
-      return res;
-    }).then(function (res) {
       if (res.value) {
         it.vals[key] = res.value;
         it.parsed.fields[key].value = res.value;
