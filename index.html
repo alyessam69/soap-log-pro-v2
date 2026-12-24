@@ -932,7 +932,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test24</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test25</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -3324,8 +3324,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     }
     var al = cell.alignment || {};
     cell.alignment = { horizontal: 'center', vertical: al.vertical || 'middle', wrapText: !!al.wrapText };
-    var f = cell.font || {};
-    cell.font = { name: f.name || 'Times New Roman', size: f.size || 12, bold: true, color: f.color };
+    /* the font weight is his own row's, never ours: he asked for the date column
+       to look like the rest of the sheet, not to be bold */
     cell.numFmt = 'dd/mm/yyyy';
   }
   function bagXlCopyStyle(ws, from, to, c) {
@@ -3479,37 +3479,36 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
          only opens it while it still sees the user gesture, so ask first and
          load the Excel engine while he picks (the app's own picker has no such
          rule, but asking first costs nothing there either) */
-      var pickPromise, picked = null, fellBack = false;
-      /* In the app the native bridge's picker writes back into the same file, so
-         it is used there. On the web the File System Access picker is refused or
-         hangs outside its gesture (that is what made the button look dead), so
-         the web always uses the plain file input: it works in every browser and
-         the saved file keeps its own name. */
-      if (window.ShrBridge && window.showOpenFilePicker) {
-        pickPromise = window.showOpenFilePicker({ types: XLSX_TYPES, multiple: false });
-      } else {
-        pickPromise = pickFileFallback().then(function (f) {
-          return f ? [{ getFile: function () { return f; }, name: f.name, __plain: true }] : null;
-        });
+      var pickPromise = null, picked = null, fellBack = false;
+      /* the picker is asked for FIRST, while the click's gesture is still live:
+         the browser only opens it inside that gesture. The Excel engine loads
+         while he is choosing, and the workbook is written back into the very
+         same file through the handle the picker returns. The app's bridge
+         answers the same call with its native picker. */
+      if (typeof window.showOpenFilePicker === 'function') {
+        try {
+          pickPromise = window.showOpenFilePicker({ types: XLSX_TYPES, multiple: false });
+          if (pickPromise && typeof pickPromise.catch === 'function') pickPromise.catch(function () { });
+        } catch (e) { pickPromise = null; }
       }
-      pickPromise.catch(function () { });
       var ExcelJS = await bagEngine();
-      try {
-        picked = await pickPromise;
-      } catch (e) {
-        if (e && e.name === 'AbortError') { if (btn) { btn.disabled = false; btn.textContent = '📊 Write both tables into Excel'; } return; }
-        fellBack = true;
+      if (pickPromise) {
+        try {
+          picked = await pickPromise;
+        } catch (e) {
+          if (e && e.name === 'AbortError') { if (btn) { btn.disabled = false; btn.textContent = '📊 Write both tables into Excel'; } return; }
+          picked = null;
+        }
+        if (picked && Array.isArray(picked)) picked = picked[0];
+        if (picked && typeof picked.getFile === 'function') handle = picked;
       }
-      if (picked && Array.isArray(picked)) picked = picked[0];
-      if (fellBack || !picked) {
+      if (handle) {
+        file = await handle.getFile();
+      } else {
+        /* only a browser that refuses the picker gets here */
+        fellBack = true;
         file = await pickFileFallback();
         if (!file) { if (btn) { btn.disabled = false; btn.textContent = '📊 Write both tables into Excel'; } return; }
-      } else if (typeof picked.getFile === 'function') {
-        handle = picked.__plain ? null : picked;
-        file = await picked.getFile();
-      } else {
-        writeMsg('That is a folder, not a workbook. Pick the .xlsx file itself.', 'no');
-        return;
       }
       if (!file) { writeMsg('Nothing was chosen.', 'no'); return; }
       if (btn) btn.textContent = 'Writing into the workbook…';
@@ -3562,7 +3561,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         a.download = savedName;                       /* his name, not a new one */
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
-        done.push('Saved as <b>' + savedName + '</b> (this browser cannot write into the file in place — replace the old file with it, same name).');
+        done.push('⚠ <b>Downloaded a copy, not saved into your file.</b> This browser did not let the page write into it, so a new file called <b>' + savedName + '</b> was downloaded: replace the old one with it, same name.');
       }
       writeMsg(done.join('<br>'), 'ok');
       toast('Wrote ' + wrote + ' row(s) into ' + savedName);
