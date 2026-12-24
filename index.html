@@ -932,7 +932,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test27</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test28</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -1096,7 +1096,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     <!-- async: a slow or unreachable CDN must never hold the page's parse. The bag page below has
          to come up for the app's share intake even with no network; both of these are only used
          inside functions, never while the page is being parsed. -->
-    <script async src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
     <script async src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>/* PaddleOCR reader (bundled) */
 /* PaddleOCR PP-OCRv4 mobile, run on onnxruntime (node binding here, onnxruntime-web in the app).
@@ -1104,8 +1103,12 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
    rec per box, CTC decode with ppocr_keys_v1.txt. */
 'use strict';
 
-function greenBox(rgb, w, h) {
+function greenBox(rgb, w, h, relaxed) {
   const cell = Math.max(4, Math.round(Math.max(w, h) / 96));
+  /* the strict test finds a bright, clearly green display; the relaxed one uses the same
+     thresholds as digitBinarise, so a dim or washed-out display the reader could still
+     binarise is not thrown away before it has been tried */
+  const gMin = relaxed ? 90 : 120, ratio = relaxed ? 1.35 : 1.8;
   const gw = Math.ceil(w / cell), gh = Math.ceil(h / cell);
   const cnt = new Uint32Array(gw * gh);
   const sumX = new Float64Array(gw * gh), sumY = new Float64Array(gw * gh);
@@ -1114,7 +1117,7 @@ function greenBox(rgb, w, h) {
     for (let x = 0; x < w; x++) {
       const p = (y * w + x) * 3;
       const r = rgb[p], g = rgb[p + 1], b = rgb[p + 2];
-      if (g >= 120 && g > r * 1.8 && g > b * 1.8) {
+      if (g >= gMin && g > r * ratio && g > b * ratio) {
         const gi = ((y / cell) | 0) * gw + ((x / cell) | 0);
         cnt[gi]++; sumX[gi] += x; sumY[gi] += y; any++;
       }
@@ -1295,6 +1298,9 @@ async function makeReader(ort, opts) {
             if (d.score < 0.7) continue;
             if (!best || t.length > best.text.length ||
                 (t.length === best.text.length && d.score > best.score)) best = { text: t, score: d.score, box };
+            /* a three-digit read at this confidence cannot be beaten (nothing longer is
+               accepted), so the remaining windows are not worth running */
+            if (best.text.length === 3 && best.score >= 0.88) return best;
           }
         }
       }
@@ -1326,27 +1332,6 @@ async function makeReader(ort, opts) {
   }
 
 
-
-  /* a soft/blurred LED photo loses thin segments: unsharp it before reading */
-  function sharpen(c) {
-    const w = c.w, h = c.h, out = new Uint8Array(w * h * 3);
-    for (let y = 0; y < h; y++) {
-      for (let x = 0; x < w; x++) {
-        for (let ch = 0; ch < 3; ch++) {
-          const i = (y * w + x) * 3 + ch;
-          let sum = 0, n = 0;
-          for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-            const ny = y + dy, nx = x + dx;
-            if (ny < 0 || nx < 0 || ny >= h || nx >= w) continue;
-            sum += c.rgb[(ny * w + nx) * 3 + ch]; n++;
-          }
-          const v = 2 * c.rgb[i] - sum / n;
-          out[i] = v < 0 ? 0 : (v > 255 ? 255 : Math.round(v));
-        }
-      }
-    }
-    return { rgb: out, w, h };
-  }
 
   /* the LED shows green digits on black; the reader expects dark text on light paper,
      so turn the lit segments into black strokes on white */
@@ -1384,8 +1369,19 @@ async function makeReader(ort, opts) {
     return null;
   }
 
+  /* the winning reading: the weight of agreement across views decides */
+  function pickBest(votes) {
+    let best = null;
+    for (const k in votes) {
+      const vv = votes[k];
+      const sc = vv.w + vv.n * 0.35;     /* agreement across views counts */
+      if (!best || sc > best.sc) best = { v: vv.v, sc, score: vv.best, text: vv.text, votes: vv.n };
+    }
+    return best;
+  }
+
   async function readScale(im, nominal) {
-    const b = greenBox(im.rgb, im.w, im.h);
+    const b = greenBox(im.rgb, im.w, im.h) || greenBox(im.rgb, im.w, im.h, true);
     if (!b) return null;
     const bw = b.x2 - b.x1 + 1, bh = b.y2 - b.y1 + 1;
     const votes = {};
@@ -1399,9 +1395,13 @@ async function makeReader(ort, opts) {
       if (bin) views.push(bin);
       for (const v of views) {
         const rec = await readBox(v.rgb, v.w, v.h, [0, 0, v.w, v.h]);
-        const det = await read(v.rgb, v.w, v.h, { maxSide: 1280 });
         const list = [{ text: rec.text, score: rec.score }];
-        for (const l2 of mergeRows(det.lines)) list.push({ text: l2.text, score: l2.score });
+        /* the full det+rec pass at 1280 is the expensive part of this loop; it only runs
+           when the single crop read gave nothing usable, which is what it was there for */
+        if (!numFromText(rec.text, nominal)) {
+          const det = await read(v.rgb, v.w, v.h, { maxSide: 1280 });
+          for (const l2 of mergeRows(det.lines)) list.push({ text: l2.text, score: l2.score });
+        }
         for (const cd of list) {
           const n = numFromText(cd.text, nominal);
           if (!n) continue;
@@ -1412,14 +1412,12 @@ async function makeReader(ort, opts) {
           if (w > votes[n.v].best) { votes[n.v].best = w; votes[n.v].text = cd.text; }
         }
       }
+      /* a reading that three separate views agree on is settled: the remaining sizes
+         are not tried (the loop used to always run all nine) */
+      const settled = pickBest(votes);
+      if (settled && settled.votes >= 3 && settled.score >= 0.85) return settled;
     }
-    let best = null;
-    for (const k in votes) {
-      const vv = votes[k];
-      const sc = vv.w + vv.n * 0.35;     /* agreement across views counts */
-      if (!best || sc > best.sc) best = { v: vv.v, sc, score: vv.best, text: vv.text, votes: vv.n };
-    }
-    return best;
+    return pickBest(votes);
   }
 
   read.readBox = readBox;
@@ -2753,9 +2751,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       read = r;
       setStatus('Reading the label…', 0.35);
       return paddleLines(read, canvas, { maxSide: 960 }).catch(function (e) {
-        /* the WebView ran short of memory: read a smaller copy instead of failing */
-        canvas = nativeCanvas(item, 1280);
-        return paddleLines(read, canvas, { maxSide: 1280 });
+        /* the WebView ran short of memory: read a SMALLER copy. Rebuilding it at 1280
+           and reading at 1280 asked for more memory than the attempt that had failed. */
+        canvas = nativeCanvas(item, 900);
+        return paddleLines(read, canvas, { maxSide: 720 });
       });
     }).then(function (fr) {
       first = fr;
@@ -2794,8 +2793,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
           var aVal = (p2.fields.bag && p2.fields.bag.value) ? String(p2.fields.bag.value) : '';
           var aConf = (p2.fields.bag && p2.fields.bag.conf) ? p2.fields.bag.conf : 0;
           window.__ocr2dbg.crop = aVal + '/' + aConf;
-          return read.readDigits(first.rgb, canvas.width, canvas.height,
-            { box: [anchor.bbox.x0, anchor.bbox.y0, anchor.bbox.x1, anchor.bbox.y1] }).then(function (d) {
+          /* the wide crop has already read the number with confidence: the sweep over
+             100 windows cannot improve on it, so it is not run (it used to run anyway,
+             which is where most of the reading time went) */
+          var sweep = (aVal && aConf >= 85) ? Promise.resolve(null)
+            : read.readDigits(first.rgb, canvas.width, canvas.height,
+              { box: [anchor.bbox.x0, anchor.bbox.y0, anchor.bbox.x1, anchor.bbox.y1] });
+          return sweep.then(function (d) {
             var bVal = (d && d.text) ? d.text : '';
             var bConf = (d && d.score) ? Math.round(d.score * 100) : 0;
             window.__ocr2dbg.sweep = bVal + '/' + bConf;
@@ -2838,8 +2842,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
             window.__ocr2dbg = window.__ocr2dbg || {};
             window.__ocr2dbg.scale = sr.v + '/' + sr.score.toFixed(2) + ' (' + sr.votes + ' views)';
           } else {
-            best.fields.weight = { value: '', raw: '', conf: 0, status: 'empty', source: 'scale' };
-            item.scaleRead = '';
+            /* the display may already be in the lines the label read produced: look
+               there before leaving the weight empty */
+            var sf = scaleFrom(first.lines, canvas.height, nom);
+            if (sf && sf.score >= 0.5) {
+              best.fields.weight = { value: sf.v, raw: '', conf: Math.round(sf.score * 100), status: 'ok', source: 'lines' };
+              item.scaleRead = sf.v;
+              window.__ocr2dbg = window.__ocr2dbg || {};
+              window.__ocr2dbg.scaleLines = sf.v + '/' + sf.score.toFixed(2);
+            } else {
+              best.fields.weight = { value: '', raw: '', conf: 0, status: 'empty', source: 'scale' };
+              item.scaleRead = '';
+            }
           }
           return best;
         }).catch(function (e) {
@@ -4019,19 +4033,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     $('regionStatusTxt').textContent = 'Reading this area…';
     var canvas;
     try { canvas = regionCanvasOf(it); } catch (e) { btn.disabled = false; toast('Problem with the crop'); return; }
-    getWorker().then(function (w) {
-      return w.setParameters({ tessedit_pageseg_mode: '7' }).then(function () {
-        return w.recognize(canvas, {}, { blocks: true });
-      }).then(function (r) {
-        var text = linesFrom(r.data).map(function (l) { return l.text; }).join('\n');
-        if (!text.trim()) {
-          return w.setParameters({ tessedit_pageseg_mode: '6' }).then(function () {
-            return w.recognize(canvas, {}, { blocks: true });
-          }).then(function (r2) {
-            return linesFrom(r2.data).map(function (l) { return l.text; }).join('\n');
-          });
-        }
-        return text;
+    /* the same PaddleOCR reader the label path uses. This button used to start the old
+       Tesseract worker, which put two OCR engines in memory at once. */
+    getPaddle().then(function (read) {
+      return paddleLines(read, canvas, { maxSide: 1280 }).then(function (res) {
+        return res.lines.map(function (l) { return l.text; }).join('\n');
       });
     }).then(function (text) {
       var res = P.readRegion(text, key);
