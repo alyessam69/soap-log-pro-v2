@@ -1930,7 +1930,110 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     settings.mode = defaultMode;
     try { localStorage.setItem('baglabel.settings.v4', JSON.stringify(settings)); } catch (e) { }
   }
-  function saveRows() { try { localStorage.setItem('baglabel.rows.v4', JSON.stringify(rows)); } catch (e) { } }
+  /* ---- bag rows in the cloud: every row carries its own edit time, and a
+     deleted row leaves a tombstone, so two devices merge instead of overwriting ---- */
+  var BAG_DEL_KEY = 'baglabel.del.v1';
+  var bagDel = {};
+  try { bagDel = JSON.parse(localStorage.getItem(BAG_DEL_KEY) || '{}') || {}; } catch (e) { bagDel = {}; }
+  var bagDirty = false;
+  function saveBagDel() { try { localStorage.setItem(BAG_DEL_KEY, JSON.stringify(bagDel)); } catch (e) { } }
+  function touchRow(r) { if (!r) return; r.upd = Date.now(); bagDirty = true; }
+  function markDeleted(id) { if (!id) return; bagDel[id] = Date.now(); bagDirty = true; saveBagDel(); }
+  function findRowById(id) {
+    var modes = ['sap', 'soap'];
+    for (var i = 0; i < modes.length; i++) {
+      var list = rows[modes[i]] || [];
+      for (var j = 0; j < list.length; j++) if (list[j].id === id) return list[j];
+    }
+    return null;
+  }
+  function bagLocalSnapshot() {
+    var out = { sap: {}, soap: {}, del: {} };
+    ['sap', 'soap'].forEach(function (m) {
+      (rows[m] || []).forEach(function (r) {
+        if (!r || !r.id) return;
+        var c = {};
+        Object.keys(r).forEach(function (k) { if (k !== 'upd') c[k] = r[k]; });
+        out[m][r.id] = { r: c, t: Number(r.upd || 0) };
+      });
+    });
+    Object.keys(bagDel).forEach(function (id) { out.del[id] = Number(bagDel[id] || 0); });
+    return out;
+  }
+  function bagEntries(section) {
+    var out = {};
+    ['sap', 'soap'].forEach(function (m) {
+      var b = (section && section[m]) || {};
+      Object.keys(b).forEach(function (id) {
+        var e = b[id] || {};
+        out[id] = { id: id, m: m, r: e.r || null, t: Number(e.t || 0), d: 0 };
+      });
+    });
+    var dd = (section && section.del) || {};
+    Object.keys(dd).forEach(function (id) {
+      var t = Number(dd[id] || 0);
+      if (!out[id] || t >= out[id].t) out[id] = { id: id, m: out[id] ? out[id].m : 'sap', r: out[id] ? out[id].r : null, t: t, d: 1 };
+    });
+    return out;
+  }
+  /* merge the cloud copy of the bag rows into this device and hand back the
+     merged section to write. Newest edit wins per row; a tombstone wins only
+     over an older edit of the same row. */
+  function bagMerge(remoteSection) {
+    var rem = bagEntries(remoteSection);
+    var loc = bagEntries(bagLocalSnapshot());
+    var ids = {};
+    Object.keys(rem).forEach(function (id) { ids[id] = 1; });
+    Object.keys(loc).forEach(function (id) { ids[id] = 1; });
+    var merged = {}, localChanged = false, remoteNeeds = false;
+    Object.keys(ids).forEach(function (id) {
+      var a = rem[id], b = loc[id];
+      var pick = (a && b) ? ((a.t > b.t) ? a : b) : (a || b);
+      merged[id] = pick;
+      if (!a || (b && b.t > a.t)) remoteNeeds = true;
+      var localRow = findRowById(id);
+      if (pick.d) {
+        if (localRow) {
+          ['sap', 'soap'].forEach(function (m) { rows[m] = (rows[m] || []).filter(function (x) { return x.id !== id; }); });
+          localChanged = true;
+        }
+        if (Number(bagDel[id] || 0) !== pick.t) { bagDel[id] = pick.t; saveBagDel(); }
+      } else if (pick.r) {
+        if (!localRow) {
+          var copy = {};
+          Object.keys(pick.r).forEach(function (k) { copy[k] = pick.r[k]; });
+          copy.id = id; copy.upd = pick.t;
+          rows[pick.m] = rows[pick.m] || [];
+          rows[pick.m].push(copy);
+          localChanged = true;
+        } else if (Number(localRow.upd || 0) < pick.t) {
+          Object.keys(pick.r).forEach(function (k) { localRow[k] = pick.r[k]; });
+          localRow.upd = pick.t;
+          localChanged = true;
+        }
+      }
+    });
+    var out = { sap: {}, soap: {}, del: {} };
+    Object.keys(merged).forEach(function (id) {
+      var e = merged[id];
+      if (e.d) out.del[id] = e.t;
+      else if (e.r) out[e.m][id] = { r: e.r, t: e.t };
+    });
+    if (localChanged) { try { localStorage.setItem('baglabel.rows.v4', JSON.stringify(rows)); } catch (e) { } }
+    return { section: out, localChanged: localChanged, remoteNeedsUpdate: remoteNeeds };
+  }
+  function bagRefresh() {
+    var a = document.activeElement;
+    if (a && a.closest && a.closest('#tblSap, #tblSoap, #rowFields, #extraFields')) return;
+    renderTables(); renderQueue();
+  }
+  function saveRows() {
+    try { localStorage.setItem('baglabel.rows.v4', JSON.stringify(rows)); } catch (e) { }
+    if (bagDirty) {
+      bagDirty = false;
+      try { if (window.__cloudPush) window.__cloudPush(900); } catch (e) { }
+    }
+  }
 
   /* ---------- photos ---------- */
   function loadImg(file) {
@@ -2255,6 +2358,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       row.autoNoDate = !!item.autoNoDate;
       row.shift = v.shift || ''; row.bag = bag; row.weight = v.weight || '';
       row.itemId = item.id;
+      row.upd = Date.now();
+      bagDirty = true;
       rows[item.mode].push(row);
       item.rowId = row.id;
     } else {
@@ -2263,12 +2368,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       r.autoNoDate = !!item.autoNoDate;
       if (item.mode === 'soap') { r.a = v.weightDate || r.a; r.b = v.date || ''; }
       else { r.a = v.packDate || r.a; }
+      r.upd = Date.now();
+      bagDirty = true;
     }
     saveRows();
   }
 
   function removeRowOf(item) {
     ['sap', 'soap'].forEach(function (m) {
+      rows[m].forEach(function (r) { if (r.itemId === item.id) markDeleted(r.id); });
       rows[m] = rows[m].filter(function (r) { return r.itemId !== item.id; });
     });
     item.rowId = null;
@@ -2376,6 +2484,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
             });
             sel.addEventListener('change', function () {
               d.row[c.k] = sel.value;
+              touchRow(d.row);
               if (d.row.itemId) { var it = byId(d.row.itemId); if (it) it.vals.shift = sel.value; }
               saveRows(); renderTables();
             });
@@ -2389,6 +2498,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
             if (c.k === 'a' || c.k === 'b') { inp.style.minWidth = '104px'; inp.setAttribute('inputmode', 'numeric'); }
             inp.addEventListener('input', function () {
               d.row[c.k] = inp.value.trim();
+              touchRow(d.row);
               if (c.k === 'weight' && d.row.itemId) { var it = byId(d.row.itemId); if (it) it.vals.weight = inp.value.trim(); }
               saveRows();
               refreshCalcs(mode);
@@ -2418,6 +2528,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         del.className = 'small ghost';
         del.textContent = '✕';
         del.addEventListener('click', function () {
+          markDeleted(d.row.id);
           rows[mode] = rows[mode].filter(function (x) { return x.id !== d.row.id; });
           if (d.row.itemId) { var it = byId(d.row.itemId); if (it) it.rowId = null; }
           saveRows(); renderTables();
@@ -2625,6 +2736,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   function addEmptyRow(mode) {
     var row = { id: uid(), no: nextNo(mode), a: effectiveDay(), shift: currentShift(), bag: '', weight: '' };
     if (mode === 'soap') row.b = '';
+    row.upd = Date.now();
+    bagDirty = true;
     rows[mode].push(row);
     saveRows(); renderTables();
   }
@@ -3193,6 +3306,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   /* hook for automated tests */
   window.__bag = {
     items: function () { return items; },
+    bagSnapshot: bagLocalSnapshot,
+    bagMerge: bagMerge,
+    bagRefresh: bagRefresh,
+    touchRow: touchRow,
     rows: rows,
     settings: settings,
     addFiles: addFiles,
@@ -4577,6 +4694,13 @@ function mergeCloudAndLocal(remoteDoc) {
   let localChanged = false;
   let remoteNeedsUpdate = !remoteDoc;
 
+  /* the bag-label rows live in the same document under their own key: they
+     merge row by row, so a phone and a browser both keep what they recorded */
+  const bagHooks = window.__bag || {};
+  const bagMerge = (typeof bagHooks.bagMerge === 'function')
+    ? bagHooks.bagMerge(remoteDoc && remoteDoc.bag)
+    : { section: (remoteDoc && remoteDoc.bag) || { sap: {}, soap: {}, del: {} }, localChanged: false, remoteNeedsUpdate: false };
+
   Object.values(remTs).forEach(t => { if (t > STATE.maxTs) STATE.maxTs = t; });
   Object.values(remB).forEach(bkObj => {
     if (bkObj && bkObj.t) {
@@ -4636,10 +4760,13 @@ function mergeCloudAndLocal(remoteDoc) {
     remTs[k] = bucketMaxTs || Date.now();
   });
 
+  /* keep any key this build does not know about: the document is shared */
+  const keep = (remoteDoc && typeof remoteDoc === 'object') ? Object.assign({}, remoteDoc) : {};
   return {
-    mergedPlain: { v: 2, sv: 2, ts: remTs, b: remB },
-    localChanged,
-    remoteNeedsUpdate
+    mergedPlain: Object.assign(keep, { v: 2, sv: 2, ts: remTs, b: remB, bag: bagMerge.section }),
+    localChanged: localChanged || bagMerge.localChanged,
+    remoteNeedsUpdate: remoteNeedsUpdate || bagMerge.remoteNeedsUpdate,
+    bagChanged: bagMerge.localChanged
   };
 }
 
@@ -4709,6 +4836,9 @@ async function syncNow(opts = {}) {
       refreshAllViews();
       saveLocalState();
     }
+    if (merged.bagChanged && window.__bag && typeof window.__bag.bagRefresh === 'function') {
+      try { window.__bag.bagRefresh(); } catch (e) { }
+    }
     if ((merged.remoteNeedsUpdate || opts.forcePush || round.legacyEncrypted) && !opts.pullOnly) {
       try {
         await writeCloudDoc(merged.mergedPlain, round.etag);
@@ -4721,6 +4851,9 @@ async function syncNow(opts = {}) {
         if (applyAutoDates() || merged.localChanged) {
           refreshAllViews();
           saveLocalState();
+        }
+        if (merged.bagChanged && window.__bag && typeof window.__bag.bagRefresh === 'function') {
+          try { window.__bag.bagRefresh(); } catch (e) { }
         }
         await writeCloudDoc(merged.mergedPlain, round.etag);
       }
@@ -4752,6 +4885,7 @@ async function syncNow(opts = {}) {
 }
 
 let pushTimer = null;
+window.__cloudPush = scheduleCloudPush;
 function scheduleCloudPush(delay = 900) {
   if (gi('auto') && !gi('auto').checked) return;
   clearTimeout(pushTimer);
