@@ -804,6 +804,9 @@ label.btn {
 #bagPage button.ghost { border-color: var(--line); color: var(--ink); }
 #bagPage button.small { font-size: 12.5px; padding: 4px 10px; min-height: 30px; }
 #bagPage button:disabled { opacity: .5; cursor: not-allowed; }
+#bagPage button.rec { background: #b91c1c; border-color: #b91c1c; color: #fff; }
+#bagPage tr.warnrow td { background: color-mix(in srgb, #b45309 14%, transparent); }
+#bagPage #voiceTbl th, #bagPage #voiceTbl td { padding: 5px 7px; font-size: 13px; }
 
 #bagPage input, #bagPage select, #bagPage textarea { font: inherit; color: var(--ink); background: var(--bg);
   border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; width: 100%; font-size: 13px; }
@@ -932,7 +935,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test39</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test40</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -1026,6 +1029,28 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       <summary>More label fields (not in the row)</summary>
       <div class="grid" id="extraFields" style="margin-top:8px"></div>
     </details>
+  </section>
+
+  <section id="voiceSec">
+    <h2>🎤 Voice entry</h2>
+    <div class="grid">
+      <label>Add the weights to
+        <select id="voiceMode">
+          <option value="soap">Soap Bar</option>
+          <option value="sap">Saponification</option>
+        </select>
+      </label>
+    </div>
+    <div class="btns">
+      <button id="micBtn" class="primary">🎤 Say the weights</button>
+      <button id="voiceDrop" class="ghost small hidden">Discard</button>
+    </div>
+    <p class="foot" id="micState"></p>
+    <div id="voicePanel" class="hidden">
+      <p class="foot">This is what it heard. Nothing is saved until you press <b>Add these</b>.</p>
+      <div class="tblWrap"><table id="voiceTbl"></table></div>
+      <div class="btns"><button id="voiceApply" class="primary">Add these</button></div>
+    </div>
   </section>
 
   <section id="tables">
@@ -2215,7 +2240,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     'unsure (array of key names you are not certain of). ' +
     'Dates as dd/mm/yyyy, all values as strings. Use "" for anything you cannot read. Never guess.';
 
-  function askGemini(b64, tries, prompt) {
+  function askGemini(b64, tries, prompt, mime) {
     var key = aiKey();
     if (!key) return Promise.reject(new Error('No Gemini key saved — paste your free key in the box on this page.'));
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -2229,7 +2254,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        contents: [{ parts: [{ inline_data: { mime_type: 'image/jpeg', data: b64 } }, { text: prompt || AI_PROMPT }] }],
+        contents: [{ parts: [{ inline_data: { mime_type: mime || 'image/jpeg', data: b64 } }, { text: prompt || AI_PROMPT }] }],
         generationConfig: { responseMimeType: 'application/json', temperature: 0 }
       }),
       signal: ctrl ? ctrl.signal : undefined
@@ -3162,6 +3187,220 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   }
 
 
+  /* ---------- voice entry: he says the weights, they land in the empty slots ---------- */
+  var VOICE = { rec: null, stream: null, chunks: [], timer: null, busy: false, items: [], mode: 'soap' };
+  var VOICE_PROMPT = 'This is a recording of a soap factory worker talking freely in Egyptian Arabic while he weighs gunny bags. ' +
+    'He may chat, count, repeat himself, or talk about other things. Pull out ONLY the bag weights he says, in the order he says them, ' +
+    'and nothing else. Numbers are often spoken as words rather than digits: "ألف وستة" = 1006, "ألف وسبعة" = 1007, "ألف واتناشر" = 1012, ' +
+    '"ألف وواحد وتلاتين" = 1031, "مية" = 100, "مية وتلاتة" = 103, "تسعمية وتسعة وتسعين" = 999, "واحد وتلاتين" = 31, "خمسة وأربعين" = 45. ' +
+    'If he says a bag number, attach it to the weights that follow it. ' +
+    'Return JSON only: {"items":[{"weight":"<kilograms as digits, one decimal if he said one>","bag":"<bag number digits or empty>",' +
+    '"ambiguous":true|false}],"notes":"<what was unclear, or empty>"}. ' +
+    'Set ambiguous true when you are not sure of a digit, or when a number might not be a weight. Never invent, round or guess a number; ' +
+    'leave a number out rather than invent it.';
+
+  function voiceMode() { var el = $('voiceMode'); return (el && el.value) || VOICE.mode || defaultMode || 'soap'; }
+  function voiceState(txt, cls) { var e = $('micState'); if (e) { e.textContent = txt || ''; e.className = 'foot ' + (cls || ''); } }
+  function voiceStopTracks() {
+    if (VOICE.stream) { try { VOICE.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { } VOICE.stream = null; }
+  }
+  function micSupported() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+  }
+
+  function voiceStart() {
+    if (VOICE.busy) return;
+    if (!aiKey()) { voiceState('No Gemini key saved — paste your free key above first.', 'bad'); return; }
+    if (!micSupported()) { voiceState('This browser cannot record sound.', 'bad'); return; }
+    VOICE.busy = true;
+    voiceState('Opening the microphone…', '');
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      VOICE.stream = stream;
+      var types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/ogg'];
+      var mt = '';
+      for (var i = 0; i < types.length; i++) {
+        try { if (window.MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(types[i])) { mt = types[i]; break; } } catch (e) { }
+      }
+      var rec;
+      try { rec = mt ? new MediaRecorder(stream, { mimeType: mt }) : new MediaRecorder(stream); }
+      catch (e) { rec = new MediaRecorder(stream); }
+      VOICE.rec = rec; VOICE.chunks = [];
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) VOICE.chunks.push(e.data); };
+      rec.onstop = function () { voiceFinish(rec.mimeType || mt || 'audio/webm'); };
+      rec.start();
+      var b = $('micBtn');
+      if (b) { b.textContent = '⏹ Stop'; b.classList.add('rec'); }
+      var t0 = Date.now();
+      voiceState('Listening… talk normally, tap Stop when you are done.', '');
+      VOICE.tick = setInterval(function () {
+        voiceState('Listening… ' + Math.round((Date.now() - t0) / 1000) + ' s — tap Stop when you are done.', '');
+      }, 1000);
+      /* a long batch is fine; this only stops a recording he forgot about */
+      VOICE.timer = setTimeout(function () { try { if (rec.state !== 'inactive') rec.stop(); } catch (e) { } }, 180000);
+    }).catch(function (e) {
+      VOICE.busy = false;
+      var m = (e && e.name === 'NotAllowedError') ? 'Microphone permission was refused — type the weights instead.'
+            : (e && e.name === 'NotFoundError') ? 'No microphone on this device — type the weights instead.'
+            : 'Could not open the microphone — type the weights instead.';
+      voiceState(m, 'bad');
+      var b = $('micBtn'); if (b) { b.textContent = '🎤 Say the weights'; b.classList.remove('rec'); }
+    });
+  }
+
+  function voiceStop() {
+    if (VOICE.timer) { clearTimeout(VOICE.timer); VOICE.timer = null; }
+    if (VOICE.tick) { clearInterval(VOICE.tick); VOICE.tick = null; }
+    try { if (VOICE.rec && VOICE.rec.state !== 'inactive') VOICE.rec.stop(); } catch (e) { }
+    var b = $('micBtn');
+    if (b) { b.textContent = '🎤 Say the weights'; b.classList.remove('rec'); }
+  }
+
+  function voiceFinish(mime) {
+    voiceStopTracks();
+    var blob = new Blob(VOICE.chunks || [], { type: mime });
+    VOICE.chunks = [];
+    if (!blob.size) { VOICE.busy = false; voiceState('Nothing was recorded — try again.', 'bad'); return; }
+    voiceState('Asking Gemini what it heard…', '');
+    var fr = new FileReader();
+    fr.onload = function () {
+      var b64 = String(fr.result || '').split(',')[1] || '';
+      askGemini(b64, 0, VOICE_PROMPT, mime).then(function (d) {
+        VOICE.busy = false;
+        voiceShow(d);
+      }).catch(function (e) {
+        VOICE.busy = false;
+        voiceState((e && e.message) || 'Could not read the recording — type the weights instead.', 'bad');
+      });
+    };
+    fr.onerror = function () { VOICE.busy = false; voiceState('Could not read the recording.', 'bad'); };
+    fr.readAsDataURL(blob);
+  }
+
+  /* what he said, one row per weight, checked against the bag-weight range before
+     anything is offered for saving */
+  function voiceShow(d) {
+    var items = (d && d.items) || [];
+    if (!items.length) {
+      voiceState('Nothing was heard' + (d && d.notes ? ' (' + d.notes + ')' : '') + ' — try again.', 'bad');
+      return;
+    }
+    var nominal = nominalVal();
+    var lo = nominal * 0.75, hi = nominal * 1.25;
+    var mode = voiceMode();
+    VOICE.mode = mode;
+    VOICE.items = items.map(function (it) {
+      var w = normWeight(it && it.weight);
+      var bag = String((it && it.bag) || '').replace(/[^0-9]/g, '');
+      var doubtful = !!(it && (it.ambiguous === true || it.unsure === true));
+      var ok = !!w.v && w.ok && +w.v >= lo && +w.v <= hi && !doubtful;
+      return { weight: w.v || (it && it.weight ? String(it.weight) : ''), bag: bag, ok: ok, take: ok,
+               why: doubtful ? 'مش واضح في التسجيل' : (ok ? '' : 'الرقم بره المدى') };
+    });
+    var tbl = $('voiceTbl');
+    tbl.innerHTML = '';
+    var head = document.createElement('tr');
+    ['', 'Weight (kg)', 'Bag No', 'Row'].forEach(function (h) { var th = document.createElement('th'); th.textContent = h; head.appendChild(th); });
+    tbl.appendChild(head);
+    var slots = voiceEmptySlots(mode, VOICE.items.length);
+    VOICE.items.forEach(function (it, i) {
+      var tr = document.createElement('tr');
+      var td0 = document.createElement('td');
+      var cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = it.take; cb.disabled = !it.ok && !it.weight;
+      cb.onchange = function () { it.take = cb.checked; };
+      td0.appendChild(cb);
+      var td1 = document.createElement('td');
+      var wi = document.createElement('input');
+      wi.type = 'text'; wi.inputMode = 'decimal'; wi.value = it.weight || '';
+      wi.style.width = '90px';
+      wi.oninput = function () {
+        var v = normWeight(wi.value);
+        it.weight = wi.value;
+        it.ok = !!v.v && v.ok && +v.v >= lo && +v.v <= hi;
+        it.take = it.ok;
+        tr.className = it.ok ? '' : 'warnrow';
+        cell3.textContent = it.ok ? 'ready' : (it.why || 'check the number');
+      };
+      td1.appendChild(wi);
+      var td2 = document.createElement('td');
+      var bi = document.createElement('input');
+      bi.type = 'text'; bi.inputMode = 'numeric'; bi.value = it.bag || '';
+      bi.style.width = '70px';
+      bi.oninput = function () { it.bag = bi.value.replace(/[^0-9]/g, ''); };
+      td2.appendChild(bi);
+      var td3 = document.createElement('td');
+      var cell3 = document.createElement('span');
+      cell3.textContent = it.ok ? 'ready' : (it.why || 'check the number');
+      td3.appendChild(cell3);
+      tr.appendChild(td0); tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+      if (!it.ok) tr.className = 'warnrow';
+      tbl.appendChild(tr);
+    });
+    $('voicePanel').classList.remove('hidden');
+    $('voiceDrop').classList.remove('hidden');
+    voiceState('Heard ' + VOICE.items.length + ' weight(s)' + (d && d.notes ? ' — ' + d.notes : '') + '. Check them, then Add these.', '');
+  }
+
+  /* the empty slots the values would land in, in order; a slot that already holds a
+     weight is never touched */
+  function voiceEmptySlots(mode, count) {
+    var list = rows[mode] || (rows[mode] = []);
+    var out = [];
+    for (var i = 0; i < list.length && out.length < count; i++) {
+      if (!String(list[i].weight || '').trim()) out.push(list[i]);
+    }
+    while (out.length < count) {
+      var row = { id: uid(), no: nextNo(mode), a: effectiveDay(), shift: currentShift(), bag: '', weight: '' };
+      if (mode === 'soap') row.b = '';
+      row.upd = Date.now();
+      list.push(row);
+      out.push(row);
+    }
+    return out;
+  }
+
+  function voiceApply() {
+    var mode = VOICE.mode || voiceMode();
+    var take = VOICE.items.filter(function (it) { return it.take; });
+    if (!take.length) { voiceState('Nothing ticked — nothing was saved.', 'bad'); return; }
+    var list = rows[mode] || (rows[mode] = []);
+    /* recomputed now, so a slot that filled up while he was checking is skipped */
+    var slot = 0;
+    var filled = 0;
+    for (var k = 0; k < take.length; k++) {
+      var it = take[k];
+      var v = normWeight(it.weight);
+      if (!v.v || !v.ok) continue;
+      while (slot < list.length && String(list[slot].weight || '').trim()) slot++;
+      if (slot >= list.length) {
+        var row = { id: uid(), no: nextNo(mode), a: effectiveDay(), shift: currentShift(), bag: '', weight: '' };
+        if (mode === 'soap') row.b = '';
+        row.upd = Date.now();
+        list.push(row);
+      }
+      var target = list[slot];
+      if (String(target.weight || '').trim()) continue;   /* never overwrite */
+      target.weight = v.v;
+      if (it.bag && !String(target.bag || '').trim()) target.bag = 'B' + it.bag;   /* never replace a bag number already there */
+      target.upd = Date.now();
+      slot++; filled++;
+    }
+    bagDirty = true;
+    saveRows(); renderTables();
+    VOICE.items = [];
+    $('voicePanel').classList.add('hidden');
+    $('voiceDrop').classList.add('hidden');
+    voiceState(filled ? ('Added ' + filled + ' weight(s) to ' + MODE_NAME[mode] + '.') : 'Nothing was added.', filled ? '' : 'bad');
+    if (filled) toast('Added ' + filled + ' weight(s)');
+  }
+
+  function voiceDiscard() {
+    VOICE.items = [];
+    $('voicePanel').classList.add('hidden');
+    $('voiceDrop').classList.add('hidden');
+    voiceState('Discarded. Nothing was saved.', '');
+  }
+
   function addEmptyRow(mode) {
     var row = { id: uid(), no: nextNo(mode), a: effectiveDay(), shift: currentShift(), bag: '', weight: '' };
     if (mode === 'soap') row.b = '';
@@ -3699,6 +3938,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     $('btnWriteBoth').addEventListener('click', function () { writeBothIntoExcel(this); });
     $('btnAddSap').addEventListener('click', function () { addEmptyRow('sap'); });
     $('btnAddSoap').addEventListener('click', function () { addEmptyRow('soap'); });
+
+    /* voice entry: one button, tap to talk, tap to stop */
+    (function () {
+      var mb = $('micBtn');
+      if (!mb) return;
+      mb.addEventListener('click', function () {
+        if (VOICE.rec && VOICE.rec.state === 'recording') voiceStop();
+        else voiceStart();
+      });
+      var ap = $('voiceApply'); if (ap) ap.addEventListener('click', voiceApply);
+      var dr = $('voiceDrop'); if (dr) dr.addEventListener('click', voiceDiscard);
+      var vm = $('voiceMode');
+      if (vm && defaultMode) vm.value = defaultMode;
+    })();
 
     $('startSap').addEventListener('input', function (e) { settings.startNo.sap = parseInt(e.target.value, 10) || 1; saveSettings(); });
     $('startSoap').addEventListener('input', function (e) { settings.startNo.soap = parseInt(e.target.value, 10) || 1; saveSettings(); });
