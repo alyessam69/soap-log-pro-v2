@@ -932,7 +932,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test28</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test29</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -1990,7 +1990,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
 
     var fields = {};
     for (i = 0; i < KEYS.length; i++) {
-      fields[KEYS[i]] = { value: '', raw: '', conf: 0, status: 'empty', source: '' };
+      fields[KEYS[i]] = { value: '', raw: '', conf: 0, ocrConf: 0, status: 'empty', source: '' };
     }
 
     function usedAsValue(idx, key) {
@@ -2037,6 +2037,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       f.candidate = confident ? '' : got; // offered as a one-tap suggestion, never auto-filled
       f.status = confident ? 'ok' : 'check';
       f.conf = Math.round(mk.score * 100);
+      /* the reader's own confidence for the value, kept apart from the label line's:
+         a clear BIGBAGNO word does not mean the number beside it was read clearly */
+      f.ocrConf = Math.round(gotConf);
       f.raw = gotRaw;
     }
 
@@ -2456,165 +2459,16 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   }
 
   /* ---------- tesseract ---------- */
-  var worker = null;
   function setStatus(txt, p) {
     $('status').classList.remove('hidden');
     $('statusTxt').textContent = txt;
     $('barFill').style.width = Math.round((p || 0) * 100) + '%';
   }
-  function getWorker() {
-    if (worker) return Promise.resolve(worker);
-    if (typeof Tesseract === 'undefined') return Promise.reject(new Error('OCR engine not loaded — open the page once with internet'));
-    setStatus('Loading the OCR engine…', 0.05);
-    return Tesseract.createWorker('eng', 1, {
-      logger: function (m) {
-        if (m.status === 'recognizing text') setStatus('Reading the label…', 0.3 + (m.progress || 0) * 0.6);
-        else setStatus('Loading the OCR engine…', 0.03 + (m.progress || 0) * 0.2);
-      }
-    }).then(function (w) { worker = w; return w; });
-  }
-
-  function linesFrom(data) {
-    var lines = [];
-    if (data.blocks) {
-      for (var b = 0; b < data.blocks.length; b++) {
-        var paras = data.blocks[b].paragraphs || [];
-        for (var p = 0; p < paras.length; p++) {
-          var ls = paras[p].lines || [];
-          for (var l = 0; l < ls.length; l++) {
-            var ln = ls[l];
-            if (!ln.text || !ln.text.trim()) continue;
-            var words = (ln.words || []).filter(function (w) { return w.text && w.text.trim() && w.bbox; });
-            var bb = ln.bbox || (words.length ? {
-              x0: Math.min.apply(null, words.map(function (w) { return w.bbox.x0; })),
-              y0: Math.min.apply(null, words.map(function (w) { return w.bbox.y0; })),
-              x1: Math.max.apply(null, words.map(function (w) { return w.bbox.x1; })),
-              y1: Math.max.apply(null, words.map(function (w) { return w.bbox.y1; }))
-            } : null);
-            if (!bb) continue;
-            lines.push({ text: ln.text.trim(), conf: ln.confidence || 0, bbox: bb, words: words });
-          }
-        }
-      }
-    }
-    if (!lines.length) {
-      var out = [];
-      (data.text || '').split(/\r?\n/).forEach(function (t) { if (t.trim()) out.push({ text: t, conf: data.confidence || 0, words: [] }); });
-      return out;
-    }
-    var hs = lines.map(function (l) { return l.bbox.y1 - l.bbox.y0; }).sort(function (a, b) { return a - b; });
-    var medH = hs[Math.floor(hs.length / 2)] || 20;
-    lines.sort(function (a, b) { return a.bbox.y0 - b.bbox.y0; });
-    var outLines = [];
-    lines.forEach(function (ln) {
-      var cy = (ln.bbox.y0 + ln.bbox.y1) / 2;
-      var prev = outLines[outLines.length - 1];
-      if (prev) {
-        var pcy = (prev.bbox.y0 + prev.bbox.y1) / 2;
-        if (Math.abs(cy - pcy) <= Math.max(4, medH * 0.45)) {
-          var ws = (prev.words || []).concat(ln.words || []);
-          if (ws.length) {
-            ws.sort(function (a, b) { return a.bbox.x0 - b.bbox.x0; });
-            prev.text = ws.map(function (w) { return w.text; }).join(' ');
-            prev.conf = ws.reduce(function (a, w) { return a + (w.confidence || 0); }, 0) / ws.length;
-          } else {
-            prev.text = prev.bbox.x0 <= ln.bbox.x0 ? prev.text + ' ' + ln.text : ln.text + ' ' + prev.text;
-            prev.conf = Math.min(prev.conf, ln.conf);
-          }
-          prev.words = ws;
-          prev.bbox = {
-            x0: Math.min(prev.bbox.x0, ln.bbox.x0), y0: Math.min(prev.bbox.y0, ln.bbox.y0),
-            x1: Math.max(prev.bbox.x1, ln.bbox.x1), y1: Math.max(prev.bbox.y1, ln.bbox.y1)
-          };
-          return;
-        }
-      }
-      outLines.push({ text: ln.text, conf: ln.conf, bbox: ln.bbox, words: ln.words });
-    });
-    return outLines;
-  }
-
   function countOk(fields) {
     var n = 0;
     P.KEYS.forEach(function (k) { if (fields[k] && fields[k].value) n++; });
     return n;
   }
-  function mergeParse(a, b) {
-    var out = { fields: {}, header: a.header || b.header, product: a.product || b.product, nominal: a.nominal || b.nominal };
-    P.KEYS.forEach(function (k) {
-      var fa = a.fields[k], fb = b.fields[k];
-      out.fields[k] = Object.assign({}, (fb && fb.value) ? fb : fa);
-    });
-    return out;
-  }
-
-  /* ---------- image prep ---------- */
-  function extractFrom(item, opts) {
-    opts = opts || {};
-    var c = item.crop, rad = item.rot * Math.PI / 180;
-    var cw = Math.abs(c.w * Math.cos(rad)) + Math.abs(c.h * Math.sin(rad));
-    var ch = Math.abs(c.w * Math.sin(rad)) + Math.abs(c.h * Math.cos(rad));
-    var base = document.createElement('canvas');
-    base.width = Math.max(1, Math.round(cw)); base.height = Math.max(1, Math.round(ch));
-    var b = base.getContext('2d');
-    b.fillStyle = '#fff'; b.fillRect(0, 0, base.width, base.height);
-    b.imageSmoothingEnabled = true; b.imageSmoothingQuality = 'high';
-    b.translate(base.width / 2, base.height / 2);
-    b.rotate(rad);
-    b.drawImage(item.img, c.x, c.y, c.w, c.h, -c.w / 2, -c.h / 2, c.w, c.h);
-
-    var target = clamp(2000 / Math.max(cw, ch), 1, 5);
-    var cur = base, s = 1;
-    while (s * 2 <= target + 1e-6) {
-      var nx = document.createElement('canvas');
-      nx.width = Math.round(cur.width * 2); nx.height = Math.round(cur.height * 2);
-      var nctx = nx.getContext('2d');
-      nctx.imageSmoothingEnabled = true; nctx.imageSmoothingQuality = 'high';
-      nctx.drawImage(cur, 0, 0, nx.width, nx.height);
-      cur = nx; s *= 2;
-    }
-    if (s < target - 0.05) {
-      var fx = document.createElement('canvas');
-      fx.width = Math.round(cur.width * (target / s)); fx.height = Math.round(cur.height * (target / s));
-      var fctx = fx.getContext('2d');
-      fctx.imageSmoothingEnabled = true; fctx.imageSmoothingQuality = 'high';
-      fctx.drawImage(cur, 0, 0, fx.width, fx.height);
-      cur = fx;
-    }
-    enhance(cur, opts.contrast === undefined ? 0.02 : opts.contrast);
-    return cur;
-  }
-
-  function enhance(canvas, cut) {
-    if (cut === 0) return;
-    var ctx = canvas.getContext('2d'), id, d, i;
-    try { id = ctx.getImageData(0, 0, canvas.width, canvas.height); } catch (e) { return; }
-    d = id.data;
-    var hist = new Uint32Array(256), total = d.length / 4;
-    for (i = 0; i < d.length; i += 4) {
-      var g = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
-      d[i] = d[i + 1] = d[i + 2] = g; hist[g]++;
-    }
-    var lo = 0, hi = 255, acc = 0, p2 = total * (cut || 0.01);
-    for (i = 0; i < 256; i++) { acc += hist[i]; if (acc >= p2) { lo = i; break; } }
-    acc = 0;
-    for (i = 255; i >= 0; i--) { acc += hist[i]; if (acc >= p2) { hi = i; break; } }
-    if (hi - lo < 10) { lo = 0; hi = 255; }
-    var lut = new Uint8Array(256);
-    for (i = 0; i < 256; i++) lut[i] = clamp(Math.round((i - lo) / (hi - lo) * 255), 0, 255);
-    for (i = 0; i < d.length; i += 4) { var v = lut[d[i]]; d[i] = d[i + 1] = d[i + 2] = v; }
-    ctx.putImageData(id, 0, 0);
-  }
-
-  function fallbackBoxes(img) {
-    var W = img.width, H = img.height;
-    return [
-      { x: Math.round(W * 0.15), y: Math.round(H * 0.30), w: Math.round(W * 0.70), h: Math.round(H * 0.45) },
-      { x: Math.round(W * 0.02), y: Math.round(H * 0.45), w: Math.round(W * 0.96), h: Math.round(H * 0.45) },
-      { x: Math.round(W * 0.20), y: Math.round(H * 0.35), w: Math.round(W * 0.60), h: Math.round(H * 0.30) }
-    ];
-  }
-
   /* ---------- PaddleOCR PP-OCRv4 (bundled, offline) ---------- */
   var paddleRead = null, paddleLoading = null, lastReadMs = 0;
   function showReadTime(ms) {
@@ -2791,7 +2645,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         return paddleLines(read, bc, { maxSide: 1280, detThresh: 0.2, minPix: 20 }).then(function (sec) {
           var p2 = P.parse(sec.lines);
           var aVal = (p2.fields.bag && p2.fields.bag.value) ? String(p2.fields.bag.value) : '';
-          var aConf = (p2.fields.bag && p2.fields.bag.conf) ? p2.fields.bag.conf : 0;
+          var aConf = (p2.fields.bag && (p2.fields.bag.ocrConf || p2.fields.bag.conf))
+            ? (p2.fields.bag.ocrConf || p2.fields.bag.conf) : 0;
           window.__ocr2dbg.crop = aVal + '/' + aConf;
           /* the wide crop has already read the number with confidence: the sweep over
              100 windows cannot improve on it, so it is not run (it used to run anyway,
@@ -4017,7 +3872,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, out.width, out.height);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(it.img, b.x, b.y, b.w, b.h, 0, 0, out.width, out.height);
-    enhance(out, 0);
     return out;
   }
 
@@ -4036,7 +3890,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     /* the same PaddleOCR reader the label path uses. This button used to start the old
        Tesseract worker, which put two OCR engines in memory at once. */
     getPaddle().then(function (read) {
-      return paddleLines(read, canvas, { maxSide: 1280 }).then(function (res) {
+      return paddleLines(read, canvas, { maxSide: 1280, detThresh: 0.2, minPix: 15 }).then(function (res) {
         return res.lines.map(function (l) { return l.text; }).join('\n');
       });
     }).then(function (text) {
@@ -4045,6 +3899,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       if (!it.parsed.fields[key]) it.parsed.fields[key] = {};
       it.parsed.fields[key].raw = 'Selected area: ' + (text || '—').slice(0, 120);
       it.parsed.fields[key].candidates = res.candidates || [];
+      if (!res.value && !(res.candidates && res.candidates.length)) {
+        /* the line detector found nothing in the box: read the whole selection as one
+           box, which is what a single number or word in a tight crop needs */
+        return read.readBox(res.rgb, canvas.width, canvas.height, [0, 0, canvas.width, canvas.height])
+          .then(function (one) {
+            var r2 = P.readRegion(String((one && one.text) || ''), key);
+            if (r2 && (r2.value || (r2.candidates && r2.candidates.length))) return r2;
+            return res;
+          }).catch(function () { return res; });
+      }
+      return res;
+    }).then(function (res) {
       if (res.value) {
         it.vals[key] = res.value;
         it.parsed.fields[key].value = res.value;
