@@ -3300,6 +3300,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       return String(x.shift || '').localeCompare(String(y.shift || ''));
     });
   }
+  /* the row whose look a new row copies: the last row of the SAME shift that
+     already holds data, so the fill is his shift colour and the alignment is
+     the one his own rows use */
+  function bagXlStyleSource(ws, c, header, shift) {
+    var want = String(shift || '').trim().toUpperCase();
+    var same = 0, any = 0;
+    ws.eachRow({ includeEmpty: false }, function (row, rn) {
+      if (rn <= header) return;
+      if (!bagXlHasData(ws, rn, c)) return;
+      if (!any) any = rn;
+      var v = String(ws.getCell(rn, c.shift).value == null ? '' : ws.getCell(rn, c.shift).value).trim().toUpperCase();
+      if (v === want) same = rn;
+    });
+    return same || any;
+  }
   function bagXlCopyStyle(ws, from, to, c) {
     for (var col = c.no; col <= c.last; col++) {
       var src = ws.getCell(from, col), cell = ws.getCell(to, col);
@@ -3323,7 +3338,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     cell.value = String(v);
   }
   function bagXlWriteRow(ws, t, c, row, mode, tmplRow) {
-    if (!t.kept && tmplRow) bagXlCopyStyle(ws, tmplRow, t.row, c);
+    /* his own row's look: fill by shift, centred like the rest, his font */
+    if (tmplRow) bagXlCopyStyle(ws, tmplRow, t.row, c);
     /* the format is set on every cell we write: his template rows carry a US
        date format, and some carry a date format on the weight column, which is
        how 14/12/2026 showed as 12/14/2026 and 994.2 as 9/20/1902 */
@@ -3360,7 +3376,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   }
   /* the Daily Av% is one merged cell over the rows of a day+shift group, like
      his sheet: =AVERAGE of the variance % column of those rows */
-  function bagXlDailyAv(ws, c, targets) {
+  function bagXlDailyAv(ws, c, targets, styleRow) {
     if (!targets.length) return;
     /* his template keeps a merged Daily Av% cell over every 3 rows; a group of
        two bags, or of one, must not sit under somebody else's merge, so the
@@ -3390,6 +3406,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
          can never depend on a formula pointing somewhere else */
       var pcts = g.map(function (t) { return bagVar(t.weight).pct; }).filter(function (v) { return v !== '' && isFinite(v); });
       var av = pcts.length ? parseFloat((pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length).toFixed(2)) : null;
+      if (styleRow) {
+        g.forEach(function (t) {
+          var src = ws.getCell(styleRow, c.av), dst = ws.getCell(t.row, c.av);
+          try { if (src && src.style) dst.style = JSON.parse(JSON.stringify(src.style)); } catch (e) { }
+        });
+      }
       if (g.length > 1 && contiguous) {
         try { ws.mergeCells(r0, c.av, r1, c.av); } catch (e) { }
         ws.getCell(r0, c.av).value = av;
@@ -3409,15 +3431,38 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     var handle = null, file = null;
     if (btn) { btn.disabled = true; btn.textContent = 'Opening the workbook…'; }
     try {
-      var ExcelJS = await bagEngine();
+      /* the picker MUST be asked for inside the click: on the web the browser
+         only opens it while it still sees the user gesture, so ask first and
+         load the Excel engine while he picks (the app's own picker has no such
+         rule, but asking first costs nothing there either) */
+      var pickPromise, picked = null, fellBack = false;
       if (window.showOpenFilePicker) {
-        var picked = await window.showOpenFilePicker({ types: XLSX_TYPES, multiple: false });
-        handle = picked[0];
-        file = await handle.getFile();
+        pickPromise = window.showOpenFilePicker({ types: XLSX_TYPES, multiple: false });
       } else {
-        file = await pickFileFallback();
-        if (!file) return;
+        pickPromise = pickFileFallback().then(function (f) {
+          return f ? [{ getFile: function () { return f; }, name: f.name, __plain: true }] : null;
+        });
       }
+      pickPromise.catch(function () { });
+      var ExcelJS = await bagEngine();
+      try {
+        picked = await pickPromise;
+      } catch (e) {
+        if (e && e.name === 'AbortError') { if (btn) { btn.disabled = false; btn.textContent = '📊 Write both tables into Excel'; } return; }
+        fellBack = true;
+      }
+      if (picked && Array.isArray(picked)) picked = picked[0];
+      if (fellBack || !picked) {
+        file = await pickFileFallback();
+        if (!file) { if (btn) { btn.disabled = false; btn.textContent = '📊 Write both tables into Excel'; } return; }
+      } else if (typeof picked.getFile === 'function') {
+        handle = picked.__plain ? null : picked;
+        file = await picked.getFile();
+      } else {
+        writeMsg('That is a folder, not a workbook. Pick the .xlsx file itself.', 'no');
+        return;
+      }
+      if (!file) { writeMsg('Nothing was chosen.', 'no'); return; }
       if (btn) btn.textContent = 'Writing into the workbook…';
       var book = await new ExcelJS.Workbook().xlsx.load(await file.arrayBuffer());
       var done = [], wrote = 0;
@@ -3429,17 +3474,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         var plan = bagXlPlan(ws, c, list.length);
         if (!plan) { done.push('⚠ <b>' + ws.name + '</b>: the header row was not found'); return; }
         var tmplRow = plan.lastData || plan.header + 1;
+        var styleByShift = {};
         var targets = [];
         list.forEach(function (row, i) {
           var t = plan.targets[i];
           if (!t) return;
           t.date = row.a; t.shift = row.shift || ''; t.weight = row.weight || '';
-          bagXlWriteRow(ws, t, c, row, m, tmplRow);
+          var sk = String(row.shift || '').toUpperCase();
+          if (!styleByShift[sk]) styleByShift[sk] = bagXlStyleSource(ws, c, plan.header, row.shift);
+          bagXlWriteRow(ws, t, c, row, m, styleByShift[sk] || tmplRow);
           row.no = t.no;
           targets.push(t);
           wrote++;
         });
-        bagXlDailyAv(ws, c, targets);
+        bagXlDailyAv(ws, c, targets, styleByShift[String(targets.length ? targets[0].shift : '').toUpperCase()] || tmplRow);
         var r0 = targets.length ? targets[0].row : 0, r1 = targets.length ? targets[targets.length - 1].row : 0;
         done.push('✓ <b>' + ws.name + '</b>: ' + targets.length + ' row(s) in row ' + r0 + (r1 !== r0 ? '–' + r1 : '') +
           ', No ' + targets[0].no + (targets.length > 1 ? '–' + targets[targets.length - 1].no : '') +
