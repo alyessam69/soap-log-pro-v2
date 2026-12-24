@@ -932,7 +932,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test25</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test26</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -3328,6 +3328,28 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
        to look like the rest of the sheet, not to be bold */
     cell.numFmt = 'dd/mm/yyyy';
   }
+  /* borders like his own table: a thin line on every cell of the block, and a
+     medium line only on the block's outer edge (his sheet uses thin inside and
+     medium for the table's outline) */
+  function bagXlBorders(ws, c, targets) {
+    if (!targets.length) return;
+    var line = function (style) { return { style: style, color: { argb: 'FF000000' } }; };
+    var first = targets[0].row, last = targets[targets.length - 1].row;
+    for (var i = 0; i < targets.length; i++) {
+      var r = targets[i].row;
+      for (var col = 2; col <= c.last; col++) {
+        var b = { top: line('thin'), left: line('thin'), bottom: line('thin'), right: line('thin') };
+        if (r === first) b.top = line('medium');
+        if (r === last) b.bottom = line('medium');
+        if (col === 2) b.left = line('medium');
+        if (col === c.last) b.right = line('medium');
+        ws.getCell(r, col).border = b;
+      }
+    }
+    /* the Daily Av% cell is merged over the block: the master carries the outline */
+    var m = ws.getCell(first, c.av);
+    m.border = { top: line('medium'), left: line('thin'), bottom: line('medium'), right: line('medium') };
+  }
   function bagXlCopyStyle(ws, from, to, c) {
     for (var col = c.no; col <= c.last; col++) {
       var src = ws.getCell(from, col), cell = ws.getCell(to, col);
@@ -3539,6 +3561,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
           wrote++;
         });
         bagXlDailyAv(ws, c, targets, styleByShift[String(targets.length ? targets[0].shift : '').toUpperCase()] || tmplRow);
+        bagXlBorders(ws, c, targets);
         var r0 = targets.length ? targets[0].row : 0, r1 = targets.length ? targets[targets.length - 1].row : 0;
         done.push('✓ <b>' + ws.name + '</b>: ' + targets.length + ' row(s) in row ' + r0 + (r1 !== r0 ? '–' + r1 : '') +
           ', No ' + targets[0].no + (targets.length > 1 ? '–' + targets[targets.length - 1].no : '') +
