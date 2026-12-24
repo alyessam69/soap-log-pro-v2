@@ -935,7 +935,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test47</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test48</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -7714,6 +7714,64 @@ async function xlWrite(s) {
     sel.__variantBound = true;
     sel.addEventListener('change', function (ev) { switchLine3Variant(ev.target.value); });
   }
+})();
+</script>
+
+<script>
+/* Which copy of the page is running, and the switch between them.
+   Long-press the build badge: inside the app it reloads the page from the live site
+   (https://alyessam69.github.io/soap-log-pro-v2/) so the browser's own microphone can be
+   tested on a real https origin; on the live copy the same long-press comes back to the
+   copy inside the app. The Gemini key is handed over in the hash once and then removed,
+   because the two origins keep separate storage. The phone recorder stays the default. */
+(function () {
+  var SITE = 'https://alyessam69.github.io/soap-log-pro-v2/';
+  var BUNDLE = 'https://appassets.androidplatform.net/index.html';
+  var inApp = !!window.ShrBridge;
+  var here = String(location.href);
+  var onSite = here.indexOf('alyessam69.github.io') >= 0;
+  function dg(m) { try { window.__shrDiag && window.__shrDiag(m); } catch (e) { } }
+  try {
+    var m = /[#&]geminiKey=([^&]+)/.exec(here);
+    if (m) {
+      localStorage.setItem('geminiKey', decodeURIComponent(m[1]));
+      history.replaceState(null, '', location.pathname);
+      dg('page: key taken from the handover');
+    }
+  } catch (e) { }
+  dg('page: ' + (onSite ? 'live copy' : 'copy inside the app') + ' (' + location.host + ')');
+  function goSite() {
+    var key = '';
+    try { key = localStorage.getItem('geminiKey') || ''; } catch (e) { }
+    dg('page: switching to the live copy');
+    var url = SITE + (key ? '#geminiKey=' + encodeURIComponent(key) : '');
+    try { localStorage.setItem('appSwitchUrl', url); } catch (e) { }
+    location.replace(url);
+  }
+  function goBundle() {
+    dg('page: switching back to the copy inside the app');
+    location.replace(BUNDLE);
+  }
+  var badge = document.getElementById('buildBadge');
+  if (!badge) return;
+  var timer = null;
+  function down() {
+    if (timer || !window.ShrBridge) return;   /* only inside the app */
+
+    timer = setTimeout(function () {
+      timer = null;
+      try { if (navigator.vibrate) navigator.vibrate(30); } catch (e) { }
+      if (onSite) goBundle(); else goSite();
+    }, 900);
+  }
+  function up() { if (timer) { clearTimeout(timer); timer = null; } }
+  badge.addEventListener('touchstart', down, { passive: true });
+  badge.addEventListener('touchend', up);
+  badge.addEventListener('touchcancel', up);
+  badge.addEventListener('mousedown', down);
+  badge.addEventListener('mouseup', up);
+  badge.addEventListener('mouseleave', up);
+  badge.title = onSite ? 'Build — hold to go back to the app copy' : 'Build — hold to load the live copy';
 })();
 </script>
 </body>
