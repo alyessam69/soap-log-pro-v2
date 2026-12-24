@@ -3436,7 +3436,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
          load the Excel engine while he picks (the app's own picker has no such
          rule, but asking first costs nothing there either) */
       var pickPromise, picked = null, fellBack = false;
-      if (window.showOpenFilePicker) {
+      /* In the app the native bridge's picker writes back into the same file, so
+         it is used there. On the web the File System Access picker is refused or
+         hangs outside its gesture (that is what made the button look dead), so
+         the web always uses the plain file input: it works in every browser and
+         the saved file keeps its own name. */
+      if (window.ShrBridge && window.showOpenFilePicker) {
         pickPromise = window.showOpenFilePicker({ types: XLSX_TYPES, multiple: false });
       } else {
         pickPromise = pickFileFallback().then(function (f) {
