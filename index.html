@@ -3425,6 +3425,32 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     });
   }
 
+  function errText(e) { return (e && e.message) ? e.message : String(e); }
+  function writeMsg(html, kind) {
+    var box = $('writeMsg');
+    if (!box) return;
+    box.className = 'msg ' + (kind || '');
+    box.innerHTML = html;
+    box.style.display = 'block';
+  }
+  /* the plain picker: one hidden <input type=file>, resolved on change. It is
+     the path the web always uses — no File System Access API involved. */
+  function pickFileFallback() {
+    return new Promise(function (resolve) {
+      var inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      inp.style.display = 'none';
+      document.body.appendChild(inp);
+      inp.addEventListener('change', function () {
+        var f = inp.files && inp.files[0];
+        inp.remove();
+        resolve(f || null);
+      });
+      inp.click();
+    });
+  }
+
   async function writeBothIntoExcel(btn) {
     var modes = ['sap', 'soap'].filter(function (m) { return rows[m].length > 0; });
     if (!modes.length) { toast('No rows in either table'); return; }
