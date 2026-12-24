@@ -2125,7 +2125,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var g = groups[key(r)];
       var av = '';
       var p = g.map(function (x) { return parseFloat(x.variancePct); }).filter(function (v) { return isFinite(v); });
-      if (p.length) av = trimNum(p.reduce(function (a, b) { return a + b; }, 0) / p.length);
+      if (p.length) av = (p.reduce(function (a, b) { return a + b; }, 0) / p.length).toFixed(2);
       lines.push(r.cols.concat([av]).join('\t'));
     });
     return lines;
@@ -2853,7 +2853,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   function applyParsed(item, parsed) {
     var vals = {};
     P.KEYS.forEach(function (k) { vals[k] = parsed.fields[k] ? (parsed.fields[k].value || '') : ''; });
-    vals.packDate = effectiveDay();
+    /* his rule (2026-12-24): the weighting date is TODAY's working day, the
+       shift is the clock's, and the packing date is the label's Process order
+       date. The label's own "Date:" line is not the weighting date. */
+    vals.packDate = vals.orderDate || vals.date || effectiveDay();
     vals.weightDate = effectiveDay();
     vals.shift = currentShift();     /* the clock decides the shift, not the label */
     item.parsed = parsed;
@@ -2904,7 +2907,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     var v = item.vals || {};
     var bag = v.bag ? 'B' + String(v.bag).replace(/^B/i, '') : '';
     if (item.mode === 'soap') {
-      return { id: item.rowId || uid(), no: nextNo('soap'), a: v.weightDate || effectiveDay(), shift: v.shift || '', bag: bag, b: v.date || '', weight: v.weight || '', itemId: item.id };
+      return { id: item.rowId || uid(), no: nextNo('soap'), a: v.weightDate || effectiveDay(), shift: v.shift || '', bag: bag, b: v.orderDate || v.date || '', weight: v.weight || '', itemId: item.id };
     }
     return { id: item.rowId || uid(), no: nextNo('sap'), a: v.packDate || effectiveDay(), shift: v.shift || '', bag: bag, weight: v.weight || '', itemId: item.id };
   }
@@ -2922,13 +2925,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       for (var q = 0; q < list.length; q++) {
         var cand = list[q];
         if (String(cand.bag || '').toUpperCase() !== bag.toUpperCase()) continue;
-        if (item.mode === 'soap' && v.date && cand.b && String(cand.b) !== String(v.date)) continue;
+        if (item.mode === 'soap' && (v.orderDate || v.date) && cand.b && String(cand.b) !== String(v.orderDate || v.date)) continue;
         idx = q; item.rowId = cand.id; break;
       }
     }
     if (idx < 0) {
       var row = { id: uid(), no: nextNo(item.mode), shift: '', bag: '', weight: '' };
-      if (item.mode === 'soap') { row.a = v.weightDate || effectiveDay(); row.b = v.date || ''; }
+      if (item.mode === 'soap') { row.a = v.weightDate || effectiveDay(); row.b = v.orderDate || v.date || ''; }
       else { row.a = v.packDate || effectiveDay(); }
       row.autoNoDate = !!item.autoNoDate;
       row.shift = v.shift || ''; row.bag = bag; row.weight = v.weight || '';
@@ -2941,7 +2944,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var r = list[idx];
       r.bag = bag; r.weight = v.weight || ''; r.shift = v.shift || '';
       r.autoNoDate = !!item.autoNoDate;
-      if (item.mode === 'soap') { r.a = v.weightDate || r.a; r.b = v.date || ''; }
+      if (item.mode === 'soap') { r.a = v.weightDate || r.a; r.b = v.orderDate || v.date || ''; }
       else { r.a = v.packDate || r.a; }
       r.upd = Date.now();
       bagDirty = true;
@@ -2989,7 +2992,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
          when the rows under it all have one (Aly, 2026-12-24) */
       var av = '';
       var pcts = (g || []).map(function (x) { return parseFloat(computeRow(x, mode).vPct); }).filter(function (v) { return isFinite(v); });
-      if (pcts.length) av = P.trimNum(pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length);
+      if (pcts.length) av = (pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length).toFixed(2);
       return { row: r, vKg: c.vKg, vPct: c.vPct, av: av };
     });
   }
@@ -3148,11 +3151,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     data = data.slice().sort(function (x, y) {
       var a = bagDayKey(x.row.a), b = bagDayKey(y.row.a);
       if (a !== b) return a - b;
-      var sh = String(x.row.shift || '').localeCompare(String(y.row.shift || ''));
-      if (sh) return sh;
-      var bx = parseInt(String(x.row.bag || '').replace(/\D/g, ''), 10) || 0;
-      var by = parseInt(String(y.row.bag || '').replace(/\D/g, ''), 10) || 0;
-      return bx - by;
+      return String(x.row.shift || '').localeCompare(String(y.row.shift || ''));
     });
     var lines = data.map(function (d) {
       var r = d.row;
@@ -3302,14 +3301,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     return m ? (+m[3]) * 10000 + (+m[2]) * 100 + (+m[1]) : 0;
   }
   function bagSortRows(mode) {
+    /* day, then shift — and inside a group the order he recorded them, so his
+       three bags of one shift keep the order he entered (2026-12-24) */
     return rows[mode].slice().sort(function (x, y) {
       var a = bagDayKey(x.a), b = bagDayKey(y.a);
       if (a !== b) return a - b;
-      var s = String(x.shift || '').localeCompare(String(y.shift || ''));
-      if (s) return s;
-      var bx = parseInt(String(x.bag || '').replace(/\D/g, ''), 10) || 0;
-      var by = parseInt(String(y.bag || '').replace(/\D/g, ''), 10) || 0;
-      return bx - by;
+      return String(x.shift || '').localeCompare(String(y.shift || ''));
     });
   }
   function bagXlCopyStyle(ws, from, to, c) {
@@ -3324,8 +3321,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (kind === 'date') {
       var ser = bagSerial(v);
       if (ser === null) { cell.value = String(v); return; }
-      cell.value = ser;                     /* the sheet's own date format stays */
-      if (!cell.numFmt || cell.numFmt === 'General') cell.numFmt = 'dd/mm/yyyy';
+      cell.value = ser;                     /* the caller sets dd/mm/yyyy */
       return;
     }
     if (kind === 'num') {
@@ -3337,17 +3333,29 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   }
   function bagXlWriteRow(ws, t, c, row, mode, tmplRow) {
     if (!t.kept && tmplRow) bagXlCopyStyle(ws, tmplRow, t.row, c);
-    if (!t.kept) bagXlPut(ws.getCell(t.row, c.no), t.no, 'num');
-    bagXlPut(ws.getCell(t.row, c.d1), mode === 'soap' ? row.a : row.a, 'date');
-    bagXlPut(ws.getCell(t.row, c.shift), row.shift || '', 'text');
-    bagXlPut(ws.getCell(t.row, c.bag), row.bag || '', 'text');
-    if (mode === 'soap') bagXlPut(ws.getCell(t.row, c.d2), row.b || '', 'date');
-    bagXlPut(ws.getCell(t.row, c.wt), row.weight || '', 'num');
+    /* the format is set on every cell we write: his template rows carry a US
+       date format, and some carry a date format on the weight column, which is
+       how 14/12/2026 showed as 12/14/2026 and 994.2 as 9/20/1902 */
+    var no = ws.getCell(t.row, c.no);
+    if (!t.kept) { bagXlPut(no, t.no, 'num'); no.numFmt = 'General'; }
+    var d1 = ws.getCell(t.row, c.d1);
+    bagXlPut(d1, row.a, 'date'); d1.numFmt = 'dd/mm/yyyy';
+    var sh = ws.getCell(t.row, c.shift);
+    bagXlPut(sh, row.shift || '', 'text'); sh.numFmt = 'General';
+    var bg = ws.getCell(t.row, c.bag);
+    bagXlPut(bg, row.bag || '', 'text'); bg.numFmt = 'General';
+    if (mode === 'soap') {
+      var d2 = ws.getCell(t.row, c.d2);
+      bagXlPut(d2, row.b || '', 'date'); d2.numFmt = 'dd/mm/yyyy';
+    }
+    var wt = ws.getCell(t.row, c.wt);
+    bagXlPut(wt, row.weight || '', 'num'); wt.numFmt = 'General';
     /* the variance columns are the sheet's own arithmetic: fill them only when
        the row is new, never overwrite a formula the sheet already carries */
     var kg = ws.getCell(t.row, c.vkg), pct = ws.getCell(t.row, c.vpct);
     if (bagBlankCell(kg.value)) kg.value = { formula: bagColLetter(c.wt) + t.row + '-1000' };
     if (bagBlankCell(pct.value)) pct.value = { formula: '(' + bagColLetter(c.vkg) + t.row + '/1000)*100' };
+    kg.numFmt = 'General'; pct.numFmt = 'General';
   }
   /* the Daily Av% is one merged cell over the rows of a day+shift group, like
      his sheet: =AVERAGE of the variance % column of those rows */
@@ -3381,8 +3389,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       if (g.length > 1 && contiguous) {
         try { ws.mergeCells(r0, c.av, r1, c.av); } catch (e) { }
         ws.getCell(r0, c.av).value = { formula: f };
+        ws.getCell(r0, c.av).numFmt = '0.00';
       } else {
-        g.forEach(function (t) { ws.getCell(t.row, c.av).value = { formula: 'AVERAGE(' + bagColLetter(c.vpct) + t.row + ':' + bagColLetter(c.vpct) + t.row + ')' }; });
+        g.forEach(function (t) {
+          ws.getCell(t.row, c.av).value = { formula: 'AVERAGE(' + bagColLetter(c.vpct) + t.row + ':' + bagColLetter(c.vpct) + t.row + ')' };
+          ws.getCell(t.row, c.av).numFmt = '0.00';
+        });
       }
     });
   }
