@@ -4694,12 +4694,9 @@ function mergeCloudAndLocal(remoteDoc) {
   let localChanged = false;
   let remoteNeedsUpdate = !remoteDoc;
 
-  /* the bag-label rows live in the same document under their own key: they
-     merge row by row, so a phone and a browser both keep what they recorded */
-  const bagHooks = window.__bag || {};
-  const bagMerge = (typeof bagHooks.bagMerge === 'function')
-    ? bagHooks.bagMerge(remoteDoc && remoteDoc.bag)
-    : { section: (remoteDoc && remoteDoc.bag) || { sap: {}, soap: {}, del: {} }, localChanged: false, remoteNeedsUpdate: false };
+  /* the bag-label rows are merged separately, in their own bucket of this
+     document (see applyBagToMerge): they are not shift fields */
+
 
   Object.values(remTs).forEach(t => { if (t > STATE.maxTs) STATE.maxTs = t; });
   Object.values(remB).forEach(bkObj => {
@@ -4762,11 +4759,11 @@ function mergeCloudAndLocal(remoteDoc) {
 
   /* keep any key this build does not know about: the document is shared */
   const keep = (remoteDoc && typeof remoteDoc === 'object') ? Object.assign({}, remoteDoc) : {};
+  delete keep.bag;   /* an older build used to park bag rows here */
   return {
-    mergedPlain: Object.assign(keep, { v: 2, sv: 2, ts: remTs, b: remB, bag: bagMerge.section }),
-    localChanged: localChanged || bagMerge.localChanged,
-    remoteNeedsUpdate: remoteNeedsUpdate || bagMerge.remoteNeedsUpdate,
-    bagChanged: bagMerge.localChanged
+    mergedPlain: Object.assign(keep, { v: 2, sv: 2, ts: remTs, b: remB }),
+    localChanged,
+    remoteNeedsUpdate
   };
 }
 
@@ -4790,6 +4787,28 @@ async function writeCloudDoc(plainObj, etag) {
     throw e;
   }
   if (!res.ok) throw new Error('HTTP ' + res.status);
+}
+
+/* The bag-label rows ride in their own bucket ('BAG') of the same document.
+   They are not shift fields, so a build that does not know them merges the
+   document per field and carries that bucket through untouched: an older
+   phone can never wipe the bags. */
+function applyBagToMerge(remoteDoc, merged) {
+  const B = window.__bag;
+  if (!B || typeof B.bagMerge !== 'function') return;
+  let raw = null;
+  try { raw = remoteDoc && remoteDoc.b && remoteDoc.b.BAG && remoteDoc.b.BAG.v ? remoteDoc.b.BAG.v.rows : null; } catch (e) { raw = null; }
+  let remoteBag = null;
+  if (raw) { try { remoteBag = JSON.parse(raw); } catch (e) { remoteBag = null; } }
+  const res = B.bagMerge(remoteBag);
+  if (res.localChanged && typeof B.bagRefresh === 'function') {
+    try { B.bagRefresh(); } catch (e) { }
+  }
+  if (res.remoteNeedsUpdate) {
+    merged.mergedPlain.b = merged.mergedPlain.b || {};
+    merged.mergedPlain.b.BAG = { v: { rows: JSON.stringify(res.section) }, t: { rows: Date.now() } };
+    merged.remoteNeedsUpdate = true;
+  }
 }
 
 /* one pasted code for every app: a blob of name=url pairs (or a single URL for this app).
@@ -4836,9 +4855,7 @@ async function syncNow(opts = {}) {
       refreshAllViews();
       saveLocalState();
     }
-    if (merged.bagChanged && window.__bag && typeof window.__bag.bagRefresh === 'function') {
-      try { window.__bag.bagRefresh(); } catch (e) { }
-    }
+    try { applyBagToMerge(round.doc, merged); } catch (e) { }
     if ((merged.remoteNeedsUpdate || opts.forcePush || round.legacyEncrypted) && !opts.pullOnly) {
       try {
         await writeCloudDoc(merged.mergedPlain, round.etag);
@@ -4852,9 +4869,7 @@ async function syncNow(opts = {}) {
           refreshAllViews();
           saveLocalState();
         }
-        if (merged.bagChanged && window.__bag && typeof window.__bag.bagRefresh === 'function') {
-          try { window.__bag.bagRefresh(); } catch (e) { }
-        }
+        try { applyBagToMerge(round.doc, merged); } catch (e) { }
         await writeCloudDoc(merged.mergedPlain, round.etag);
       }
     }
