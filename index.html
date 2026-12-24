@@ -932,7 +932,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test26</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test27</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -1093,8 +1093,11 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 
 <div class="toast" id="toast"></div>
     </div>
-    <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+    <!-- async: a slow or unreachable CDN must never hold the page's parse. The bag page below has
+         to come up for the app's share intake even with no network; both of these are only used
+         inside functions, never while the page is being parsed. -->
+    <script async src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+    <script async src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script>/* PaddleOCR reader (bundled) */
 /* PaddleOCR PP-OCRv4 mobile, run on onnxruntime (node binding here, onnxruntime-web in the app).
    Same maths as proto.py: det on the full frame, boxes from the probability map,
@@ -2419,26 +2422,39 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     return { x: Math.round(w * m), y: Math.round(h * m), w: Math.round(w * (1 - 2 * m)), h: Math.round(h * (1 - 2 * m)) };
   }
 
+  /* Photos are decoded ONE at a time. Decoding a whole batch at once is what made a
+     multi-photo share heavy enough to hang the app: every photo is a full-size bitmap
+     in memory at the same moment. The promise resolves when the last photo of the
+     batch is in the queue, so a caller feeding a batch (the app's share intake) can
+     wait for one photo to land before handing over the next. */
   function addFiles(files) {
     var arr = Array.prototype.slice.call(files || []);
-    if (!arr.length) return;
+    if (!arr.length) return Promise.resolve(0);
     $('queue').classList.remove('hidden');
-    setStatus('Loading photos…', 0.02);
-    Promise.all(arr.map(loadImg)).then(function (res) {
-      var added = 0;
-      res.forEach(function (r, i) {
-        if (!r) { toast('Cannot open ' + (arr[i].name || 'photo')); return; }
-        items.push({
-          id: 'p' + Date.now() + '_' + added, name: arr[i].name || ('photo ' + (items.length + 1)),
-          url: r.url, img: r.img, crop: margin(r.img, 0.05), rot: 0,
-          mode: defaultMode || null, status: 'pending', vals: {}, parsed: null, err: '',
-          lastText: '', rowId: null
-        });
-        added++;
+    var i = 0, added = 0;
+    function next() {
+      if (i >= arr.length) { renderQueue(); processQueue(); return Promise.resolve(added); }
+      var file = arr[i], idx = i + 1;
+      i++;
+      if (arr.length > 1) setStatus('Loading photo ' + idx + ' of ' + arr.length + '…', idx / arr.length * 0.05);
+      else setStatus('Loading photos…', 0.02);
+      return loadImg(file).then(function (r) {
+        if (!r) { toast('Cannot open ' + (file.name || 'photo')); }
+        else {
+          items.push({
+            id: 'p' + Date.now() + '_' + added, name: file.name || ('photo ' + (items.length + 1)),
+            url: r.url, img: r.img, crop: margin(r.img, 0.05), rot: 0,
+            mode: defaultMode || null, status: 'pending', vals: {}, parsed: null, err: '',
+            lastText: '', rowId: null
+          });
+          added++;
+          renderQueue();
+        }
+        /* hand the main thread back between photos so the screen keeps answering */
+        return new Promise(function (res) { setTimeout(res, 0); }).then(next);
       });
-      renderQueue();
-      processQueue();
-    });
+    }
+    return next();
   }
 
   /* ---------- tesseract ---------- */
@@ -4077,6 +4093,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   }
 
   /* ---------- wiring ---------- */
+  var bagInited = false, bagAnnounced = false;
+  /* An explicit "this page can take photos now" signal for the app's share intake
+     (assets/www/android-bridge.js), instead of the intake guessing from a timer. */
+  function announceBagReady() {
+    if (bagAnnounced) return;
+    bagAnnounced = true;
+    window.__bagReady = true;
+    try { document.dispatchEvent(new Event('shr-bag-ready')); } catch (e) { }
+    try { if (window.__shrPageReady) window.__shrPageReady(); } catch (e) { }
+  }
+
   function init() {
     loadStore();
     try {
@@ -4128,6 +4155,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     renderQueue();
     renderTables();
     saveAll(false);
+    bagInited = true;
+    announceBagReady();
   }
 
   function saveAll(announce) {
@@ -4167,30 +4196,47 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 
-  /* hook for automated tests */
-  window.__bag = {
-    items: function () { return items; },
-    bagSnapshot: bagLocalSnapshot,
-    bagMerge: bagMerge,
-    bagRefresh: bagRefresh,
-    touchRow: touchRow,
-    rows: rows,
-    settings: settings,
-    addFiles: addFiles,
-    activate: activate,
-    setCrop: function (x, y, w, h) { var it = active(); if (it) { it.crop = { x: x, y: y, w: w, h: h }; positionBox(); } },
-    setRot: function (d) { var it = active(); if (it) it.rot = d; },
-    setMode: function (id, m) { var it = byId(id); if (it) { moveItemToMode(it, m); renderQueue(); renderTables(); } },
-    waitIdle: function () { return new Promise(function (res) { var t = setInterval(function () { if (!busy) { clearInterval(t); res(); } }, 200); }); },
-    tsv: function (m) { return tsvLines(m); },
-    writeBoth: function () { return writeBothIntoExcel($('btnWriteBoth')); },
-    setStartNo: setStartNo,
-    classify: classifyItem,
-    effectiveDay: effectiveDay,
-    openRegion: openRegion,
-    setRegion: function (x, y, w, h) { region.box = { x: x, y: y, w: w, h: h }; positionRegionBox(); },
-    runRegion: runRegion
-  };
+  /* hook for automated tests and the app's share intake.
+     Built defensively. Every entry is resolved with typeof, and the entries the share
+     intake depends on are attached outside the literal, so a name that no longer
+     exists can never throw here and leave window.__bag undefined. That is exactly
+     what killed the share intake: a stale `setStartNo` reference threw inside this
+     literal, the assignment never happened, and the intake waited for a hook that
+     could never appear. */
+  var bagHook = {};
+  try {
+    bagHook = {
+      items: function () { return items; },
+      bagSnapshot: bagLocalSnapshot,
+      bagMerge: bagMerge,
+      bagRefresh: bagRefresh,
+      touchRow: touchRow,
+      rows: rows,
+      settings: settings,
+      activate: activate,
+      setCrop: function (x, y, w, h) { var it = active(); if (it) { it.crop = { x: x, y: y, w: w, h: h }; positionBox(); } },
+      setRot: function (d) { var it = active(); if (it) it.rot = d; },
+      setMode: function (id, m) { var it = byId(id); if (it) { moveItemToMode(it, m); renderQueue(); renderTables(); } },
+      waitIdle: function () { return new Promise(function (res) { var t = setInterval(function () { if (!busy) { clearInterval(t); res(); } }, 200); }); },
+      tsv: function (m) { return tsvLines(m); },
+      writeBoth: function () { return writeBothIntoExcel($('btnWriteBoth')); },
+      setStartNo: (typeof setStartNo === 'function' ? setStartNo : function () { return null; }),
+      classify: classifyItem,
+      effectiveDay: effectiveDay,
+      openRegion: openRegion,
+      setRegion: function (x, y, w, h) { region.box = { x: x, y: y, w: w, h: h }; positionRegionBox(); },
+      runRegion: runRegion
+    };
+  } catch (e) {
+    try { if (window.__shrDiag) window.__shrDiag('ERR bag hook: ' + e); } catch (e2) { }
+    bagHook = {};
+  }
+  bagHook.addFiles = addFiles;
+  bagHook.activate = activate;
+  window.__bag = bagHook;
+  /* the intake may ask the page to initialise if it ever comes up before init ran */
+  window.__bagInit = init;
+  if (bagInited) announceBagReady();
 })();
 
     </script>
