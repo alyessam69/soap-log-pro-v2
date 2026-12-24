@@ -935,7 +935,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test44</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test45</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -3250,9 +3250,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     voiceState('Reading the recording…', '');
     try { micBridge().stopNativeRec(); } catch (e) { VOICE.busy = false; voiceState('The recorder could not be stopped. Type the weights instead.', 'bad'); }
   }
-  window.__recErr = function () {
+  window.__recErr = function (msg) {
     VOICE.busy = false; VOICE.native = false;
-    voiceState('The phone recorder could not start either — another app may be holding the microphone. Close it and tap again. [native]', 'bad');
+    var b = $('micBtn'); if (b) { b.textContent = '🎤 Say the weights'; b.classList.remove('rec'); }
+    if (VOICE.timer) { clearTimeout(VOICE.timer); VOICE.timer = null; }
+    if (VOICE.tick) { clearInterval(VOICE.tick); VOICE.tick = null; }
+    voiceState('The phone recorder could not start' + (msg ? ': ' + String(msg).slice(0, 120) : '') +
+               '. Another app may be holding the microphone — close it and tap again.', 'bad');
   };
   window.__recDone = function (b64, mime) {
     VOICE.native = false;
@@ -3265,6 +3269,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   function voiceStart() {
     if (VOICE.busy) return;
     if (!aiKey()) { voiceState('No Gemini key saved — paste your free key above first.', 'bad'); return; }
+    /* in the app the phone's own recorder is the path: this WebView cannot open the
+       audio source on his phone, whatever the permission says */
+    if (micNativeAvailable()) { VOICE.busy = true; voiceState('Opening the microphone…', ''); voiceNativeBegin(); return; }
     if (!micSupported()) { voiceState('This browser cannot record sound.', 'bad'); return; }
     VOICE.busy = true;
     voiceState('Opening the microphone…', '');
