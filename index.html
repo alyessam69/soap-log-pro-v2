@@ -3360,7 +3360,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (!t.kept) { bagXlPut(no, t.no, 'num'); no.numFmt = 'General'; }
     var d1 = ws.getCell(t.row, c.d1);
     bagXlPut(d1, row.a, 'date'); d1.numFmt = 'dd/mm/yyyy';
-    bagXlDateLook(ws, d1, styleRow, c.d1);
+    bagXlDateLook(ws, d1, tmplRow, c.d1);
     var sh = ws.getCell(t.row, c.shift);
     bagXlPut(sh, row.shift || '', 'text'); sh.numFmt = 'General';
     var bg = ws.getCell(t.row, c.bag);
@@ -3368,7 +3368,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (mode === 'soap') {
       var d2 = ws.getCell(t.row, c.d2);
       bagXlPut(d2, row.b || '', 'date'); d2.numFmt = 'dd/mm/yyyy';
-      bagXlDateLook(ws, d2, styleRow, c.d2);
+      bagXlDateLook(ws, d2, tmplRow, c.d2);
     }
     var wt = ws.getCell(t.row, c.wt);
     bagXlPut(wt, row.weight || '', 'num'); wt.numFmt = 'General';
