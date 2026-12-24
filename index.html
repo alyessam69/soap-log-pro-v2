@@ -935,7 +935,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test43</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test44</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -3228,6 +3228,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
 
   /* the phone's own recorder, used when the WebView refuses the page a microphone */
   function micNativeAvailable() { var b = micBridge(); return !!(b && b.startNativeRec && b.stopNativeRec); }
+  /* free any audio session the app itself may be holding before the page asks */
+  function micReleaseNative() { var b = micBridge(); if (b && b.releaseMic) { try { b.releaseMic(); } catch (e) { } } }
   function voiceNativeBegin() {
     VOICE.native = true;
     VOICE.busy = true;
@@ -3250,7 +3252,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   }
   window.__recErr = function () {
     VOICE.busy = false; VOICE.native = false;
-    voiceState('The phone recorder failed to start. Type the weights instead. [native]', 'bad');
+    voiceState('The phone recorder could not start either — another app may be holding the microphone. Close it and tap again. [native]', 'bad');
   };
   window.__recDone = function (b64, mime) {
     VOICE.native = false;
@@ -3266,6 +3268,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (!micSupported()) { voiceState('This browser cannot record sound.', 'bad'); return; }
     VOICE.busy = true;
     voiceState('Opening the microphone…', '');
+    micReleaseNative();
     var st0 = micAndroidState();
     /* if the app has not been granted the mic yet, ask now and wait for the answer
        before the page tries: the WebView cannot capture without it */
@@ -3277,9 +3280,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       }
       return navigator.mediaDevices.getUserMedia({ audio: true }).catch(function (e) {
         /* the WebView grants on its first ask and sometimes only lets the second
-           request through, so one quiet retry before giving up */
-        if (e && e.name === 'NotAllowedError') {
-          return new Promise(function (r) { setTimeout(r, 400); }).then(function () {
+           request through; a busy source often frees itself a moment later */
+        var nm0 = (e && e.name) || '';
+        if (nm0 === 'NotAllowedError' || nm0 === 'NotReadableError' || nm0 === 'AbortError') {
+          return new Promise(function (r) { setTimeout(r, nm0 === 'NotReadableError' ? 700 : 400); }).then(function () {
+            micReleaseNative();
             return navigator.mediaDevices.getUserMedia({ audio: true });
           });
         }
@@ -3312,8 +3317,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       VOICE.busy = false;
       voiceStopTracks();
       var nm = (e && e.name) || 'Error';
-      /* the WebView said no: record with the phone itself, which the app is allowed */
-      if ((nm === 'NotAllowedError' || nm === 'SecurityError' || nm === 'NotSupportedError') && micNativeAvailable()) {
+      /* whatever went wrong in the WebView, try the phone's own recorder: it is the
+         app that holds the permission, not the page */
+      if (micNativeAvailable()) {
+        VOICE.why = nm;
         voiceNativeBegin();
         return;
       }
@@ -3329,6 +3336,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
                 (e && e.message ? ' · ' + String(e.message).slice(0, 60) : '') + ']';
       var hint = (astate === 'denied')
         ? ' The app is not allowed the microphone: turn it on in Settings > Apps > Soap Log > Permissions > Microphone, then tap again.'
+        : (nm === 'NotReadableError')
+        ? ' Another app may be holding the microphone — close it and tap again.'
         : ' Tap again to retry, or type the weights instead.';
       voiceState(head + why + hint, 'bad');
       var b = $('micBtn'); if (b) { b.textContent = '🎤 Say the weights'; b.classList.remove('rec'); }
