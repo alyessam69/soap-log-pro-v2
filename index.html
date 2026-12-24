@@ -1046,7 +1046,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       <button id="btnWriteBoth" class="primary">📊 Write both tables into Excel</button>
     </div>
     <div id="writeMsg" class="msg"></div>
-    <p class="foot">One workbook: the Saponification rows go to "Saponification Packaing" and the Soap Bar rows to "Soap Bar Noodles". A row the sheet has already numbered keeps that number, anything more carries on from the sheet's own last No, and a sheet with no numbers starts at 1. Copy gives one tab separated block of values from the date column on, with no No in it, so you type the number yourself. Daily Av% is the average Variance % of the same day and shift, on the first row of the group.</p>
+    <p class="foot">One workbook: the Saponification rows go to "Saponification Packaing" and the Soap Bar rows to "Soap Bar Noodles". A row the sheet has already numbered keeps that number, anything more carries on from the sheet's own last No, and a sheet with no numbers starts at 1. Copy gives the rows of one day and shift as a real table, with no No in it, so you type the number yourself; the Daily Av% cell comes merged over the group and the weights come as numbers. Write into Excel puts the same values into your own workbook, in the first row that has no data.</p>
   </section>
 
   <section id="dataSec">
@@ -3142,82 +3142,73 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   function tsvLines(mode) { return tsvFromTable(mode); }
 
   /* the copy starts at the date column: he types the No himself in the sheet */
+  /* Copy gives him a real Excel table: the rich flavour carries the merge, so
+     a paste lands with one Daily Av% cell spanning its group exactly like his
+     sheet, the dates keep DD/MM/YYYY and the weights stay numbers. The plain
+     text is the fallback when the clipboard refuses the rich flavour. */
+  function copyRich(html, text, msg) {
+    var done = function () { toast(msg || 'Copied'); };
+    var ok = false;
+    try {
+      var holder = document.createElement('div');
+      holder.setAttribute('contenteditable', 'true');
+      holder.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      holder.innerHTML = html;
+      document.body.appendChild(holder);
+      var range = document.createRange();
+      range.selectNodeContents(holder);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      ok = document.execCommand('copy');
+      sel.removeAllRanges();
+      document.body.removeChild(holder);
+    } catch (e) { ok = false; }
+    if (ok) { done(); return; }
+    copyText(text, msg);
+  }
   function copyTable(mode) {
     var data = tableData(mode);
     if (!data.length) { toast('No rows in ' + MODE_NAME[mode]); return; }
-    /* his sheet keeps every day+shift together, with one merged Daily Av% cell
-       over the group, so the block is ordered that way: day, then shift, then
-       bag. The No is not in the block — he types it in the sheet. */
+    /* his sheet keeps every day+shift together under one merged Daily Av% cell,
+       so the block is ordered that way (day, then shift) and the merge is built
+       into the copied table. The No is not in it — he types it in the sheet. */
     data = data.slice().sort(function (x, y) {
       var a = bagDayKey(x.row.a), b = bagDayKey(y.row.a);
       if (a !== b) return a - b;
       return String(x.row.shift || '').localeCompare(String(y.row.shift || ''));
     });
-    var lines = data.map(function (d) {
-      var r = d.row;
-      var cells = mode === 'soap'
-        ? [r.a, r.shift, r.bag, r.b, r.weight, d.vKg, d.vPct, d.av]
-        : [r.a, r.shift, r.bag, r.weight, d.vKg, d.vPct, d.av];
-      return cells.map(function (v) { return v == null ? '' : String(v); }).join('\t');
-    });
-    copyText(lines.join('\n'), 'Copied ' + lines.length + ' row(s) — ' + MODE_NAME[mode] + ', grouped by day and shift');
-  }
-
-  /* ---------- Write into Excel: both tables, one workbook, one action ---------- */
-  var SHEET_NAME = { sap: 'Saponification Packaing', soap: 'Soap Bar Noodles' };
-  var XLSX_TYPES = [{ description: 'Excel workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }];
-
-  function errText(e) { return (e && e.message) ? e.message : String(e); }
-
-  function writeMsg(html, kind) {
-    var box = $('writeMsg');
-    if (!box) return;
-    box.className = 'msg ' + (kind || '');
-    box.innerHTML = html;
-    box.style.display = 'block';
-  }
-
-  /* the No column follows the sheet: a row the sheet already numbered keeps
-     that number, the rest carry on from the sheet's last No */
-  function applyPlan(mode, plan) {
-    if (!plan || !plan.targets) return;
-    rows[mode].forEach(function (r, i) {
-      if (plan.targets[i]) r.no = plan.targets[i].no;
-    });
-    var first = plan.targets.length ? plan.targets[0].no : settings.startNo[mode];
-    settings.startNo[mode] = first;
-    var el = $(mode === 'sap' ? 'startSap' : 'startSoap');
-    if (el) el.value = first;
-    saveSettings(); saveRows(); renderTables();
-  }
-
-  function setStartNo(mode, n) {
-    settings.startNo[mode] = n;
-    rows[mode].forEach(function (r, i) { r.no = n + i; });
-    var el = $(mode === 'sap' ? 'startSap' : 'startSoap');
-    if (el) el.value = n;
-    saveSettings(); saveRows(); renderTables();
-  }
-
-  /* the values from the date column on; the No is not part of them */
-  function linesOf(mode) {
-    return tsvFromTable(mode).map(function (l) { return l.split('\t').slice(1); });
-  }
-
-  function pickFileFallback() {
-    return new Promise(function (resolve) {
-      var inp = document.createElement('input');
-      inp.type = 'file';
-      inp.accept = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      inp.style.display = 'none';
-      document.body.appendChild(inp);
-      inp.addEventListener('change', function () {
-        var f = inp.files && inp.files[0];
-        inp.remove();
-        resolve(f || null);
-      });
-      inp.click();
-    });
+    var esc = function (v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    var dateCell = function (v) { return '<td style="mso-number-format:\'dd/mm/yyyy\'">' + esc(v) + '</td>'; };
+    var textCell = function (v) { return '<td style="mso-number-format:\'\\@\'">' + esc(v) + '</td>'; };
+    var numCell = function (v) { return '<td>' + esc(v) + '</td>'; };
+    /* no header row: he pastes the block under his own headers, so the block
+       is exactly the rows of the group */
+    var html = ['<table border="1" style="border-collapse:collapse">'];
+    var lines = [];
+    var i = 0;
+    while (i < data.length) {
+      var key = (data[i].row.a || '') + '|' + (data[i].row.shift || '');
+      var j = i;
+      while (j < data.length && ((data[j].row.a || '') + '|' + (data[j].row.shift || '')) === key) j++;
+      for (var k = i; k < j; k++) {
+        var d = data[k], r = d.row;
+        var cells = mode === 'soap'
+          ? [dateCell(r.a), textCell(r.shift), textCell(r.bag), dateCell(r.b), numCell(r.weight), numCell(d.vKg), numCell(d.vPct)]
+          : [dateCell(r.a), textCell(r.shift), textCell(r.bag), numCell(r.weight), numCell(d.vKg), numCell(d.vPct)];
+        var row = '<tr>' + cells.join('');
+        if (k === i) row += '<td rowspan="' + (j - i) + '" style="mso-number-format:\'0\\.00\'">' + esc(data[i].av) + '</td>';
+        html.push(row + '</tr>');
+        var plain = mode === 'soap'
+          ? [r.a, r.shift, r.bag, r.b, r.weight, d.vKg, d.vPct, d.av]
+          : [r.a, r.shift, r.bag, r.weight, d.vKg, d.vPct, d.av];
+        lines.push(plain.map(function (v) { return v == null ? '' : String(v); }).join('\t'));
+      }
+      i = j;
+    }
+    html.push('</table>');
+    copyRich(html.join(''), lines.join('\n'),
+      'Copied ' + lines.length + ' row(s) — ' + MODE_NAME[mode] + ', Daily Av% merged over each group');
   }
 
   /* ---------- Write into Excel: the same engine and the same rules as the
@@ -3350,12 +3341,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     }
     var wt = ws.getCell(t.row, c.wt);
     bagXlPut(wt, row.weight || '', 'num'); wt.numFmt = 'General';
-    /* the variance columns are the sheet's own arithmetic: fill them only when
-       the row is new, never overwrite a formula the sheet already carries */
+    /* his template's own variance formulas point at cells this write does not
+       fill, so they came out -1000 and -100. The variance is computed here and
+       written as a VALUE: weight - 1000, and that over 1000 as a percentage,
+       the same arithmetic his sheet uses. */
+    var calc = bagVar(row.weight);
     var kg = ws.getCell(t.row, c.vkg), pct = ws.getCell(t.row, c.vpct);
-    if (bagBlankCell(kg.value)) kg.value = { formula: bagColLetter(c.wt) + t.row + '-1000' };
-    if (bagBlankCell(pct.value)) pct.value = { formula: '(' + bagColLetter(c.vkg) + t.row + '/1000)*100' };
+    kg.value = calc.kg === '' ? null : calc.kg;
+    pct.value = calc.pct === '' ? null : calc.pct;
     kg.numFmt = 'General'; pct.numFmt = 'General';
+  }
+  function bagTrim3(v) { return Math.round(v * 1000) / 1000; }
+  function bagVar(weight) {
+    var raw = String(weight == null ? '' : weight).trim();
+    var w = parseFloat(raw.replace(/,/g, ''));
+    if (!isFinite(w) || raw === '') return { kg: '', pct: '' };
+    return { kg: bagTrim3(w - 1000), pct: bagTrim3((w - 1000) / 1000 * 100) };
   }
   /* the Daily Av% is one merged cell over the rows of a day+shift group, like
      his sheet: =AVERAGE of the variance % column of those rows */
@@ -3385,14 +3386,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var rowsIn = g.map(function (t) { return t.row; });
       var contiguous = rowsIn.every(function (r, i) { return i === 0 || r === rowsIn[i - 1] + 1; });
       var r0 = rowsIn[0], r1 = rowsIn[rowsIn.length - 1];
-      var f = 'AVERAGE(' + bagColLetter(c.vpct) + r0 + ':' + bagColLetter(c.vpct) + r1 + ')';
+      /* the average of the group's Variance %, also written as a value so it
+         can never depend on a formula pointing somewhere else */
+      var pcts = g.map(function (t) { return bagVar(t.weight).pct; }).filter(function (v) { return v !== '' && isFinite(v); });
+      var av = pcts.length ? parseFloat((pcts.reduce(function (a, b) { return a + b; }, 0) / pcts.length).toFixed(2)) : null;
       if (g.length > 1 && contiguous) {
         try { ws.mergeCells(r0, c.av, r1, c.av); } catch (e) { }
-        ws.getCell(r0, c.av).value = { formula: f };
+        ws.getCell(r0, c.av).value = av;
         ws.getCell(r0, c.av).numFmt = '0.00';
       } else {
         g.forEach(function (t) {
-          ws.getCell(t.row, c.av).value = { formula: 'AVERAGE(' + bagColLetter(c.vpct) + t.row + ':' + bagColLetter(c.vpct) + t.row + ')' };
+          ws.getCell(t.row, c.av).value = av;
           ws.getCell(t.row, c.av).numFmt = '0.00';
         });
       }
@@ -3429,7 +3433,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         list.forEach(function (row, i) {
           var t = plan.targets[i];
           if (!t) return;
-          t.date = row.a; t.shift = row.shift || '';
+          t.date = row.a; t.shift = row.shift || ''; t.weight = row.weight || '';
           bagXlWriteRow(ws, t, c, row, m, tmplRow);
           row.no = t.no;
           targets.push(t);
