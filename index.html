@@ -934,7 +934,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test50</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test51</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -2131,7 +2131,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     return next();
   }
 
-  /* ---------- tesseract ---------- */
+  /* ---------- OCR status & helpers ---------- */
   function setStatus(txt, p) {
     $('status').classList.remove('hidden');
     $('statusTxt').textContent = txt;
@@ -2184,23 +2184,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   /* the app carries the engine inside the APK; the web page loads the same files
      from a public copy, so one page serves both */
   /* the weight on the sheet is what the scale showed, never the printed nominal */
-  function scaleFrom(lines, canvasH, nominal) {
-    var lo = nominal ? nominal * 0.75 : 50, hi = nominal ? nominal * 1.25 : 5000;
-    var best = null;
-    for (var i = 0; i < lines.length; i++) {
-      var raw = lines[i].text || '';
-      if (/[a-z]/i.test(raw)) continue;
-      var t = raw.replace(/\s+/g, '');
-      var m = /^(\d{1,4})[.,](\d{1,2})$/.exec(t);
-      if (!m) continue;
-      var v = parseFloat(m[1] + '.' + m[2]);
-      if (!(v >= lo && v <= hi)) continue;
-      var top = lines[i].bbox && lines[i].bbox.y0 < canvasH * 0.55;
-      var sc = (lines[i].conf || 0) / 100 + (top ? 0.15 : 0);
-      if (!best || sc > best.sc) best = { v: v.toFixed(1), sc: sc, score: (lines[i].conf || 0) / 100 };
-    }
-    return best;
-  }
 
   /* ---- Gemini reader: the only reader. No key, no internet or a slow answer all end
      in a short message on the row instead of a wait. ---- */
@@ -2208,6 +2191,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   var AI_TIMEOUT_MS = 25000;                /* one call can never hang the queue */
   var AI_RETRIES = 2;                       /* only for 429 / 503 */
   var AI_WAIT_MS = 5000;
+  var AI_NO_TEMP = false;                   /* set if Google refuses temperature on this model */
   function aiKey() { try { return localStorage.getItem('geminiKey') || ''; } catch (e) { return ''; } }
   var AI_PROMPT = 'Read this photo of a soap noodles big-bag label held next to a weighing scale. ' +
     'Return JSON only with exactly these keys: ' +
@@ -2232,16 +2216,30 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         contents: [{ parts: [{ inline_data: { mime_type: mime || 'image/jpeg', data: b64 } }, { text: prompt || AI_PROMPT }] }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0 }
+        generationConfig: (AI_NO_TEMP
+          ? { responseMimeType: 'application/json' }
+          : { responseMimeType: 'application/json', temperature: 0 })
       }),
       signal: ctrl ? ctrl.signal : undefined
     }).then(function (r) {
       stop();
       if ((r.status === 429 || r.status === 503) && tries < AI_RETRIES) {
         setStatus('Gemini is busy, trying again…', 0.3);
-        return new Promise(function (ok) { setTimeout(ok, AI_WAIT_MS); }).then(function () { return askGemini(b64, tries + 1, prompt); });
+        return new Promise(function (ok) { setTimeout(ok, AI_WAIT_MS); }).then(function () { return askGemini(b64, tries + 1, prompt, mime); });
       }
-      if (r.status === 400 || r.status === 401 || r.status === 403) throw new Error('Gemini rejected the key — check the key is right and has free-tier access.');
+      if (r.status === 400) {
+        /* some model versions refuse temperature; the answer still needs to be exact, so
+           it is dropped only for this session and the same call is tried again once */
+        return r.text().then(function (t) {
+          if (!AI_NO_TEMP && /temperature/i.test(String(t || ''))) {
+            AI_NO_TEMP = true;
+            setStatus('Gemini does not take temperature on this model — reading again…', 0.3);
+            return askGemini(b64, tries + 1, prompt, mime);
+          }
+          throw new Error('Gemini rejected the key — check the key is right and has free-tier access.');
+        });
+      }
+      if (r.status === 401 || r.status === 403) throw new Error('Gemini rejected the key — check the key is right and has free-tier access.');
       if (r.status === 429) throw new Error('Gemini is busy right now (daily or per-minute limit) — try again shortly.');
       if (!r.ok) throw new Error('Gemini error ' + r.status + ' — try again.');
       return r.json().then(function (j) {
@@ -3586,6 +3584,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       } else if (text && key === 'silo') {
         var ns = normSilo(text);
         if (ns.v) text = ns.v;
+      } else if (text && key === 'weight') {
+        var nw = normWeight(text);
+        if (nw.v) text = nw.v;
       }
       var res = P.readRegion(text, key);
       if (d && d.unsure && res.value) { res.candidates = res.candidates || []; res.value = ''; res.candidates.push(text); }
