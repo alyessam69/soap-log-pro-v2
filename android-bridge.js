@@ -52,7 +52,7 @@
       diagLines.push({line:line,isErr:isErr});
       ensureDiagDom();
       appendDiagLine(line,isErr);
-      if(isErr) setDiagOpen(true);
+      /* DIAG stays closed until he taps it */
     }catch(e){}
   }
   window.__shrDiag=dlog;
@@ -69,14 +69,6 @@
     return;
   }
   dlog('native interface ShrBridge: present');
-
-  /* if the app died last time, the trace it wrote is the first thing DIAG shows */
-  try {
-    if(typeof window.ShrBridge.crashLog==='function'){
-      var lastCrash=window.ShrBridge.crashLog();
-      if(lastCrash&&lastCrash.length){ dlog('ERR last crash:\n'+lastCrash); }
-    }
-  } catch(e){}
 
   var nextCb=1, cbs={};
   window.__shrResolve=function(id,ok,json){
@@ -438,7 +430,9 @@
       if (!shareWaitFrom) shareWaitFrom = Date.now();
       try {
         var tab = document.querySelector('a.tab[data-pg="set"]');
-        if (tab && !tab.__shrBagTapped) { tab.__shrBagTapped = true; tab.click(); }
+        var sec = document.getElementById('set');
+        var bagOpen = !!(sec && sec.className && /(^|\s)on(\s|$)/.test(sec.className));
+        if (tab && !bagOpen) { tab.click(); }
       } catch (e) { }
       try { if (typeof window.__bagInit === 'function') window.__bagInit(); } catch (e) { }
       var secs = Math.round((Date.now() - shareWaitFrom) / 1000);

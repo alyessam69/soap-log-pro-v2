@@ -42,7 +42,8 @@ plus one, never a hole in the middle of the sheet:
 - **📋 Copy rows** — the rows as TSV, exactly as they appear on screen.
 - **📊 Export to Excel (.xlsx)** — a native OOXML file, no libraries.
 - **🖼 Sheet1 PNG** — share or save the three batch sheets as images.
-- **☁️ Cloud** — encrypted sync (Firebase RTDB) of everything, plus a JSON backup.
+- **☁️ Cloud** — sync (Firebase RTDB) of everything, plus a JSON backup.
 - **📲 Install app** — install it as a PWA (works offline).
 
-`DEFPIN` (the cloud PIN) defaults to `2780` — change it in the sync settings.
+Sync is keyed by a random secret, not a PIN: set it once in the app's sync settings on each
+device. It is what links the devices, and it is not written in this file.

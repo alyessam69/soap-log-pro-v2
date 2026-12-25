@@ -934,7 +934,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test51</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test52</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -3354,7 +3354,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     ctx.rotate(dir * Math.PI / 2);
     ctx.drawImage(img, -img.width / 2, -img.height / 2);
     var out = new Image();
-    out.onload = function () { it.img = out; it.crop = margin(out, 0.05); drawCanvas(); };
+    out.onload = function () { it.img = out; it.crop = margin(out, 0); drawCanvas(); };
     out.src = cv.toDataURL('image/jpeg', 0.95);
   }
 
