@@ -934,7 +934,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test53</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test54</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -2787,6 +2787,267 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     sap:  { no: 2, d1: 3, shift: 4, bag: 5, d2: 0, wt: 6, vkg: 7, vpct: 8, av: 9, last: 9 }
   };
 
+  /* ---------- writing into the workbook without re-writing the workbook ----------
+     ExcelJS re-serialises the whole package when it saves, and that is what broke his
+     file: his Daily Av% column is one shared formula group, the write merged over two of
+     its members, and the saved sheet had a group whose ref no longer matched its cells -
+     Excel repairs that on open ("Cell information from sheet5.xml"). So the workbook is
+     only READ here (to work out where the rows go and what they hold); the bytes that
+     are written back are his own, with just the rows we add patched into the one sheet.
+     Every other part of the file is copied through untouched. */
+  var ZIP_CRC = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+    return t;
+  })();
+  function bagCrc32(u8) {
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < u8.length; i++) c = ZIP_CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  async function bagDeflate(u8) {
+    var cs = new CompressionStream('deflate-raw');
+    var w = cs.writable.getWriter(); w.write(u8); w.close();
+    return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+  }
+  async function bagInflate(u8) {
+    var ds = new DecompressionStream('deflate-raw');
+    var w = ds.writable.getWriter(); w.write(u8); w.close();
+    return new Uint8Array(await new Response(ds.readable).arrayBuffer());
+  }
+  function bagU16(b, o) { return b[o] | (b[o + 1] << 8); }
+  function bagU32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
+  function bagPut16(a, v) { a.push(v & 0xFF, (v >>> 8) & 0xFF); }
+  function bagPut32(a, v) { a.push(v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF); }
+  async function bagZipRead(buffer) {
+    var b = new Uint8Array(buffer), eocd = -1;
+    for (var i = b.length - 22; i >= 0 && i >= b.length - 70000; i--) {
+      if (b[i] === 0x50 && b[i + 1] === 0x4b && b[i + 2] === 0x05 && b[i + 3] === 0x06) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('this file is not a readable .xlsx');
+    var count = bagU16(b, eocd + 10), off = bagU32(b, eocd + 16), list = [];
+    for (var k = 0; k < count; k++) {
+      if (bagU32(b, off) !== 0x02014b50) throw new Error('this file is not a readable .xlsx');
+      var flags = bagU16(b, off + 8), method = bagU16(b, off + 10);
+      var time = bagU16(b, off + 12), date = bagU16(b, off + 14);
+      var crc = bagU32(b, off + 16), csize = bagU32(b, off + 20), usize = bagU32(b, off + 24);
+      var nameLen = bagU16(b, off + 28), extraLen = bagU16(b, off + 30), cmtLen = bagU16(b, off + 32);
+      var localOff = bagU32(b, off + 42);
+      var name = new TextDecoder('utf-8').decode(b.subarray(off + 46, off + 46 + nameLen));
+      var lName = bagU16(b, localOff + 26), lExtra = bagU16(b, localOff + 28);
+      var start = localOff + 30 + lName + lExtra;
+      list.push({ name: name, flags: flags, method: method, time: time, date: date, crc: crc,
+                  csize: csize, usize: usize, raw: b.subarray(start, start + csize) });
+      off += 46 + nameLen + extraLen + cmtLen;
+    }
+    return list;
+  }
+  async function bagZipText(list, name) {
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].name === name) {
+        var d = list[i].method === 0 ? list[i].raw : await bagInflate(list[i].raw);
+        return new TextDecoder('utf-8').decode(d);
+      }
+    }
+    return null;
+  }
+  async function bagZipWrite(list, replace) {
+    var chunks = [], central = [], offset = 0;
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i], raw = e.raw, method = e.method, crc = e.crc, csize = e.csize, usize = e.usize;
+      if (replace[e.name]) {
+        var fresh = replace[e.name];
+        raw = await bagDeflate(fresh); method = 8; crc = bagCrc32(fresh); csize = raw.length; usize = fresh.length;
+      }
+      var nb = new TextEncoder().encode(e.name), lh = [];
+      e.flags = e.flags & ~0x8;   /* sizes are written for real, so no data descriptor */
+      bagPut32(lh, 0x04034b50); bagPut16(lh, 20); bagPut16(lh, e.flags); bagPut16(lh, method);
+      bagPut16(lh, e.time); bagPut16(lh, e.date); bagPut32(lh, crc); bagPut32(lh, csize); bagPut32(lh, usize);
+      bagPut16(lh, nb.length); bagPut16(lh, 0);
+      chunks.push(new Uint8Array(lh), nb, raw);
+      central.push({ nb: nb, flags: e.flags & ~0x8, method: method, time: e.time, date: e.date, crc: crc, csize: csize, usize: usize, offset: offset });
+      offset += lh.length + nb.length + raw.length;
+    }
+    var cdStart = offset;
+    for (var j = 0; j < central.length; j++) {
+      var c = central[j], ch = [];
+      bagPut32(ch, 0x02014b50); bagPut16(ch, 20); bagPut16(ch, 20); bagPut16(ch, c.flags); bagPut16(ch, c.method);
+      bagPut16(ch, c.time); bagPut16(ch, c.date); bagPut32(ch, c.crc); bagPut32(ch, c.csize); bagPut32(ch, c.usize);
+      bagPut16(ch, c.nb.length); bagPut16(ch, 0); bagPut16(ch, 0); bagPut16(ch, 0); bagPut16(ch, 0);
+      bagPut32(ch, 0); bagPut32(ch, c.offset);
+      var ca = new Uint8Array(ch); chunks.push(ca, c.nb); offset += ca.length + c.nb.length;
+    }
+    var eo = [];
+    bagPut32(eo, 0x06054b50); bagPut16(eo, 0); bagPut16(eo, 0);
+    bagPut16(eo, central.length); bagPut16(eo, central.length);
+    bagPut32(eo, offset - cdStart); bagPut32(eo, cdStart); bagPut16(eo, 0);
+    chunks.push(new Uint8Array(eo));
+    return new Blob(chunks, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  }
+  function bagXlNumText(v) {
+    if (typeof v !== 'number' || !isFinite(v)) throw new Error('not a number');
+    return String(Math.round(v * 1e10) / 1e10);
+  }
+  function bagXlCellXml(ref, styleId, w, existing) {
+    var sAttr = styleId ? ' s="' + styleId + '"' : '';
+    var f = existing ? /<f\b[^>]*\/>|<f\b[^>]*>[\s\S]*?<\/f>/.exec(existing) : null;
+    if (f && w.text !== undefined) return '<c r="' + ref + '"' + sAttr + ' t="str">' + f[0] + '<v>' + xlEsc(w.text) + '</v></c>';
+    if (f) return '<c r="' + ref + '"' + sAttr + '>' + f[0] + '<v>' + bagXlNumText(w.v) + '</v></c>';
+    if (w.text !== undefined) return '<c r="' + ref + '"' + sAttr + ' t="inlineStr"><is><t xml:space="preserve">' + xlEsc(w.text) + '</t></is></c>';
+    return '<c r="' + ref + '"' + sAttr + '><v>' + bagXlNumText(w.v) + '</v></c>';
+  }
+  /* every cell of the sheet, so a style we write is the style his own cell has */
+  function bagXlStyleMap(xml) {
+    var map = {};
+    var rowRe = /<row\b[^>]*\br="(\d+)"[^>]*>([\s\S]*?)<\/row>/g, m;
+    while ((m = rowRe.exec(xml)) !== null) {
+      var r = +m[1], inner = m[2], cre = /<c r="([A-Z]+)\d+"([^>]*?)(?:\/>|>)/g, cm;
+      while ((cm = cre.exec(inner)) !== null) {
+        var sm = /\bs="(\d+)"/.exec(cm[2]);
+        if (sm) map[r + ':' + bagColNum(cm[1])] = sm[1];
+      }
+    }
+    return map;
+  }
+  function bagColLetters(n) {
+    var s = '';
+    while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+    return s;
+  }
+  function bagColNum(letters) { var n = 0; for (var i = 0; i < letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64); return n; }
+  /* the merges of a sheet: a slave cell cannot hold a value, so we never write one */
+  function bagXlMergeMasters(xml) {
+    var slaves = {};
+    var re = /<mergeCell ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"\s*\/>/g, m;
+    while ((m = re.exec(xml)) !== null) {
+      var c1 = bagColNum(m[1]), c2 = bagColNum(m[3]), r1 = +m[2], r2 = +m[4];
+      for (var r = r1; r <= r2; r++) for (var c = c1; c <= c2; c++) {
+        if (r === r1 && c === c1) continue;
+        slaves[r + ':' + c] = true;
+      }
+    }
+    return slaves;
+  }
+  function bagPatchSheet(xml, writes, styleMap, slaves, tmplRow) {
+    var sdStart = xml.indexOf('<sheetData');
+    if (sdStart < 0) throw new Error('this sheet is not one I can patch safely');
+    var sdOpenEnd = xml.indexOf('>', sdStart) + 1;
+    var sdClose = xml.indexOf('</sheetData>', sdOpenEnd);
+    if (sdClose < 0) throw new Error('this sheet is not one I can patch safely');
+    var body = xml.slice(sdOpenEnd, sdClose);
+    var rows = {}, rowRe = /<row\b([^>]*?)(\/>|>([\s\S]*?)<\/row>)/g, m;
+    while ((m = rowRe.exec(body)) !== null) {
+      var rm = /\br="(\d+)"/.exec(m[1] || '');
+      if (!rm) continue;
+      rows[+rm[1]] = { start: m.index, end: m.index + m[0].length, attrs: m[1] || '', inner: m[3] === undefined ? '' : m[3] };
+    }
+    var byRow = {}, skipped = 0;
+    writes.forEach(function (w) {
+      if (slaves[w.row + ':' + w.col]) { skipped++; return; }
+      (byRow[w.row] = byRow[w.row] || []).push(w);
+    });
+    var rebuilt = {};
+    Object.keys(byRow).forEach(function (key) {
+      var r = +key, list = byRow[key].sort(function (a, b) { return a.col - b.col; });
+      var ex = rows[r];
+      var inner = ex ? ex.inner : '';
+      var attrs = ex ? ex.attrs.replace(/\s+spans="[^"]*"/, '') : ' r="' + r + '"';
+      list.forEach(function (w) {
+        var ref = bagColLetters(w.col) + r;
+        var cre = new RegExp('<c r="' + ref + '"[^>]*?(?:/>|>[\\s\\S]*?</c>)');
+        var found = cre.exec(inner);
+        var style = styleMap[r + ':' + w.col];
+        if (style === undefined && tmplRow) style = styleMap[tmplRow + ':' + w.col];
+        var cellXml = bagXlCellXml(ref, style, w, found ? found[0] : null);
+        if (found) {
+          inner = inner.slice(0, found.index) + cellXml + inner.slice(found.index + found[0].length);
+        } else {
+          var at = inner.length, cre2 = /<c r="([A-Z]+)\d+"/g, cm2;
+          while ((cm2 = cre2.exec(inner)) !== null) { if (bagColNum(cm2[1]) > w.col) { at = cm2.index; break; } }
+          inner = inner.slice(0, at) + cellXml + inner.slice(at);
+        }
+      });
+      rebuilt[r] = '<row' + attrs + '>' + inner + '</row>';
+    });
+    var all = Object.keys(rows).map(Number);
+    Object.keys(byRow).forEach(function (k) { if (all.indexOf(+k) < 0) all.push(+k); });
+    all.sort(function (a, b) { return a - b; });
+    var out = all.map(function (r) { return rebuilt[r] !== undefined ? rebuilt[r] : body.slice(rows[r].start, rows[r].end); }).join('');
+    var res = xml.slice(0, sdOpenEnd) + out + xml.slice(sdClose);
+    var maxRow = all.length ? all[all.length - 1] : 0;
+    res = res.replace(/<dimension ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"\s*\/>/, function (all2, c1, r1, c2, r2) {
+      return '<dimension ref="' + c1 + r1 + ':' + c2 + Math.max(+r2, maxRow) + '"/>';
+    });
+    return { xml: res, skipped: skipped };
+  }
+  function bagWritesFromTouch(tmplOf) {
+    var bySheet = {}, seen = {};
+    (XL_TOUCH || []).forEach(function (cell) {
+      var ws = cell.worksheet;
+      if (!ws || !ws.name) return;
+      var key = ws.name + '!' + cell.row + ':' + cell.col;
+      var w = bagXlWriteOf(cell);
+      var ent = bySheet[ws.name] || (bySheet[ws.name] = { writes: [], tmplRow: (tmplOf && tmplOf[ws.name]) || 0, at: {} });
+      if (ent.at[key] !== undefined) { ent.writes[ent.at[key]] = null; }
+      if (!w) { ent.at[key] = -1; seen[key] = 1; return; }
+      ent.at[key] = ent.writes.length;
+      w.row = cell.row; w.col = cell.col;
+      ent.writes.push(w);
+      seen[key] = 1;
+    });
+    Object.keys(bySheet).forEach(function (k) {
+      bySheet[k].writes = bySheet[k].writes.filter(function (x) { return !!x; });
+    });
+    return bySheet;
+  }
+  function bagXlWriteOf(cell) {
+    var v = cell.value;
+    if (v === null || v === undefined) return null;
+    if (typeof v === 'number') return isFinite(v) ? { v: v } : null;
+    if (typeof v === 'string') return v === '' ? null : { text: v };
+    if (v instanceof Date) return { v: (v.getTime() - Date.UTC(1899, 11, 30)) / 86400000 };
+    if (typeof v === 'object') {
+      if (v.formula || v.sharedFormula) {
+        var r = v.result;
+        if (typeof r === 'number' && isFinite(r)) return { v: r };
+        if (typeof r === 'string' && r !== '') return { text: r };
+        return null;
+      }
+      if (v.richText) return { text: v.richText.map(function (x) { return x.text || ''; }).join('') };
+      if (v.text !== undefined) return { text: String(v.text) };
+    }
+    return null;
+  }
+  async function bagWriteWorkbook(original, bySheet) {
+    var list = await bagZipRead(original);
+    var wbXml = await bagZipText(list, 'xl/workbook.xml');
+    var rels = await bagZipText(list, 'xl/_rels/workbook.xml.rels');
+    if (!wbXml || !rels) throw new Error('this workbook is not one I can patch safely');
+    var replace = {}, notes = [];
+    for (var sheetName in bySheet) {
+      var plan = bySheet[sheetName];
+      var idMatch = new RegExp('<sheet[^>]*name="' + sheetName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '"[^>]*r:id="([^"]+)"').exec(wbXml);
+      if (!idMatch) throw new Error('the sheet "' + sheetName + '" is not in this workbook');
+      var relMatch = new RegExp('<Relationship[^>]*Id="' + idMatch[1] + '"[^>]*Target="([^"]+)"').exec(rels);
+      if (!relMatch) throw new Error('the sheet "' + sheetName + '" is not in this workbook');
+      var part = relMatch[1].charAt(0) === '/' ? relMatch[1].slice(1) : 'xl/' + relMatch[1];
+      var xml = await bagZipText(list, part);
+      if (!xml) throw new Error('the sheet "' + sheetName + '" is not in this workbook');
+      var styleMap = bagXlStyleMap(xml), slaves = bagXlMergeMasters(xml);
+      var patched = bagPatchSheet(xml, plan.writes, styleMap, slaves, plan.tmplRow);
+      replace[part] = new TextEncoder().encode(patched.xml);
+      if (patched.skipped) notes.push(patched.skipped + ' cell(s) sat inside a merged range and were left alone');
+    }
+    return { blob: await bagZipWrite(list, replace), notes: notes };
+  }
+  /* the shift page lives in another closure of this page: it reaches the patcher
+     through this one door, so both writers use exactly the same code */
+  window.__xlpatch = {
+    begin: function () { XL_TOUCH = []; },
+    touch: function (cell) { if (XL_TOUCH) XL_TOUCH.push(cell); },
+    end: function (tmplOf) { var b = bagWritesFromTouch(tmplOf); XL_TOUCH = null; return b; },
+    write: function (bytes, bySheet) { return bagWriteWorkbook(bytes, bySheet); }
+  };
   function bagEngine() {
     if (window.ExcelJS) return Promise.resolve(window.ExcelJS);
     return new Promise(function (res, rej) {
@@ -2931,7 +3192,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
      the Daily Av% column carries such a group. So a master keeps its formula and
      only its stored result changes: the number on screen is ours, and Excel
      recomputes the same thing from the cells we wrote. */
+  var XL_TOUCH = null;
   function bagXlSetValue(cell, val) {
+    if (XL_TOUCH) XL_TOUCH.push(cell);
     var cur = cell.value;
     if (cur && typeof cur === 'object' && cur.shareType === 'shared' && cur.formula) {
       var copy = {};
@@ -3061,6 +3324,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         try { ws.mergeCells(r0, c.av, r1, c.av); } catch (e) { }
         bagXlSetValue(ws.getCell(r0, c.av), av);
         ws.getCell(r0, c.av).numFmt = '0.00';
+        g.slice(1).forEach(function (t) { bagXlSetValue(ws.getCell(t.row, c.av), av); });
       } else {
         g.forEach(function (t) {
           bagXlSetValue(ws.getCell(t.row, c.av), av);
@@ -3142,7 +3406,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       }
       if (!file) { writeMsg('Nothing was chosen.', 'no'); return; }
       if (btn) btn.textContent = 'Writing into the workbook…';
-      var book = await new ExcelJS.Workbook().xlsx.load(await file.arrayBuffer());
+      var original = await file.arrayBuffer();
+      var book = await new ExcelJS.Workbook().xlsx.load(original.slice(0));
+      XL_TOUCH = [];
+      var SHEET_TMPL = {};
       var done = [], wrote = 0;
       /* one press, both tables: every mode is written in its own sheet, and a
          failure in one sheet is reported without stopping the other */
@@ -3155,6 +3422,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         var plan = bagXlPlan(ws, c, list.length);
         if (!plan) { done.push('⚠ <b>' + ws.name + '</b>: the header row was not found'); return; }
         var tmplRow = plan.lastData || plan.header + 1;
+        SHEET_TMPL[ws.name] = tmplRow;
         var styleByShift = {};
         var targets = [];
         list.forEach(function (row, i) {
@@ -3179,20 +3447,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         }
       });
       saveRows(); renderTables();
-      var buf;
-      try {
-        buf = await book.xlsx.writeBuffer();
-      } catch (ew) {
-        /* a shared formula group whose master is already gone would stop the whole
-           write; its clones keep their numbers as values and the save is retried */
-        if (/Shared Formula master/i.test(errText(ew))) {
-          var fixed = bagXlRepairShared(book);
-          buf = await book.xlsx.writeBuffer();
-          if (fixed) done.push('Kept ' + fixed + ' formula cell(s) as their current value so the file stays valid.');
-        } else {
-          throw ew;
-        }
+      /* what goes into the file is what the plan touched, grouped by sheet */
+      var bySheet = bagWritesFromTouch(SHEET_TMPL);
+      /* nothing to write means the file is not touched at all: a workbook we did
+         not have to change must come back exactly as he gave it */
+      var writeCount = 0;
+      Object.keys(bySheet).forEach(function (k) { writeCount += bySheet[k].writes.length; });
+      if (!writeCount) {
+        writeMsg((done.length ? done.join('<br>') + '<br>' : '') + '<b>Nothing was written and your file was not changed.</b> No row could be placed in this workbook, so it was left exactly as it was.', 'no');
+        if (btn) { btn.disabled = false; btn.textContent = '📊 Write both tables into Excel'; }
+        toast('Nothing written — your file is untouched');
+        return;
       }
+      var out = await bagWriteWorkbook(original, bySheet);
+      var buf = out.blob;
+      (out.notes || []).forEach(function (n) { done.push('Note: ' + n + '.'); });
       var savedName = (handle && handle.name) || file.name || 'workbook.xlsx';
       if (handle && typeof handle.createWritable === 'function') {
         var w = await handle.createWritable();
@@ -3201,7 +3470,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         done.push('The same file was updated in place: <b>' + savedName + '</b> — no copy, no new name.');
       } else {
         var a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        a.href = URL.createObjectURL(buf);
         a.download = savedName;                       /* his name, not a new one */
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
@@ -6688,7 +6957,8 @@ function exportAllThreeXlsx(s, btn) {
    lands on the first free row of its own sheet — exactly where you paste them
    today.  On a computer (Chrome / Edge) the file itself is updated in place.
    ============================================================================ */
-let xlBook = null, xlName = '', xlHandle = null, xlFresh = false;
+let xlBook = null, xlName = '', xlHandle = null, xlFresh = false, xlBytes = null;
+const SHEET_TMPL_SHIFT = {};
 
 function xlEsc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -6983,6 +7253,7 @@ function xl2dec(v) {
    its stored result - the number on the screen is ours, and Excel recomputes
    exactly the same value from the weights we wrote. */
 function xlSetValue(cell, val) {
+  if (window.__xlpatch) window.__xlpatch.touch(cell);
   const cur = cell.value;
   if (cur && typeof cur === 'object' && (cur.shareType === 'shared' || cur.sharedFormula)) {
     cell.value = Object.assign({}, cur, { result: val === null || val === undefined ? { error: '#DIV/0!' } : val });
@@ -7127,7 +7398,8 @@ async function xlLoad(s) {
     }
     xlHandle = handle;
     xlName = (handle && handle.name) || (file && file.name) || 'workbook.xlsx';
-    xlBook = await new ExcelJS.Workbook().xlsx.load(await file.arrayBuffer());
+    xlBytes = await file.arrayBuffer();
+    xlBook = await new ExcelJS.Workbook().xlsx.load(xlBytes.slice(0));
     const note = gi('xl-note-s' + s);
     if (note) note.textContent = xlHandle
       ? '🔒 The file stays open on this device — the rows are written into it directly, no download. Keep this tab open and you can write again any time.'
@@ -7157,11 +7429,15 @@ async function xlWrite(s) {
   try {
     xlSetStatus(s, 'Writing into the workbook…');
     const ExcelJS = await xlEngine();
-    let book = xlBook;
+    let book = xlBook, original = xlBytes;
     if (xlHandle && !xlFresh) {                      /* re-read: never lose Excel's own edits */
       const f = await xlHandle.getFile();
-      book = await new ExcelJS.Workbook().xlsx.load(await f.arrayBuffer());
+      original = await f.arrayBuffer();
+      book = await new ExcelJS.Workbook().xlsx.load(original.slice(0));
     }
+    if (!original) throw new Error('open the workbook again — its bytes were not kept');
+    if (!window.__xlpatch) throw new Error('the workbook writer did not load');
+    window.__xlpatch.begin();
     xlFresh = false;
     const now = new Date();
     book.created = (book.created instanceof Date && !isNaN(book.created)) ? book.created : now;
@@ -7185,16 +7461,22 @@ async function xlWrite(s) {
       const start = r;
       const tmpl = xlRowTemplate(ws, h);      /* the clean format of this sheet */
       rows.forEach((t, i) => { xlWriteRow(ws, r, h, L, t, tmpl, i === 0, i === rows.length - 1); r++; });
+      SHEET_TMPL_SHIFT[ws.name] = (tmpl && tmpl.ref) || 0;
       done.push('📥 ' + rows.length + ' row(s) → ' + ws.name + ' row ' + start + (hit.how === 'structure' ? ' (matched by columns)' : ''));
     }
-    const buf = await book.xlsx.writeBuffer();
+    /* the same rule as the bag tables: his workbook is patched, never rebuilt */
+    const bySheetShift = window.__xlpatch.end(SHEET_TMPL_SHIFT);
+    const countShift = Object.keys(bySheetShift).reduce((n, k) => n + bySheetShift[k].writes.length, 0);
+    if (!countShift) throw new Error('nothing could be placed in this workbook — it was left as it was');
+    const outShift = await window.__xlpatch.write(original, bySheetShift);
+    const buf = outShift.blob;
     if (xlHandle) {
       const w = await xlHandle.createWritable();
       await w.write(buf);
       await w.close();
     } else {
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.href = URL.createObjectURL(buf);
       a.download = xlName || 'workbook.xlsx';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 8000);
