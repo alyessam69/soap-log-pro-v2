@@ -934,7 +934,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test52</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test53</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -2922,20 +2922,63 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     }
     try { var hh = ws.getRow(from).height; if (hh) ws.getRow(to).height = hh; } catch (e2) { }
   }
+  /* Write a value into a cell WITHOUT breaking a shared formula.
+     Excel stores a dragged formula as ONE master cell (formula + ref) and every
+     cell below it as a clone pointing at the master. Overwriting the master with
+     a plain number leaves the clones without a master and ExcelJS refuses to save
+     the workbook ("Shared Formula master must exist above and or left of clone
+     for cell J235") - which is exactly what happened on his Soap Bar sheet, where
+     the Daily Av% column carries such a group. So a master keeps its formula and
+     only its stored result changes: the number on screen is ours, and Excel
+     recomputes the same thing from the cells we wrote. */
+  function bagXlSetValue(cell, val) {
+    var cur = cell.value;
+    if (cur && typeof cur === 'object' && cur.shareType === 'shared' && cur.formula) {
+      var copy = {};
+      for (var k in cur) if (Object.prototype.hasOwnProperty.call(cur, k)) copy[k] = cur[k];
+      copy.result = (val === null || val === undefined) ? undefined : val;
+      cell.value = copy;
+      return;
+    }
+    cell.value = val;
+  }
+  /* last resort before saving: any clone whose master is gone keeps its number as
+     a plain value, so one bad group can never stop the whole write */
+  function bagXlRepairShared(book) {
+    var fixed = 0;
+    (book.worksheets || []).forEach(function (ws) {
+      var masters = {};
+      try {
+        ws.eachRow({ includeEmpty: false }, function (row) {
+          row.eachCell({ includeEmpty: false }, function (cell) {
+            var v = cell.value;
+            if (!v || typeof v !== 'object' || v.shareType !== 'shared') return;
+            if (v.formula) { masters[cell.address] = true; return; }
+            if (v.sharedFormula && !masters[v.sharedFormula]) {
+              var res = v.result;
+              cell.value = (res === undefined || res === null) ? null : res;
+              fixed++;
+            }
+          });
+        });
+      } catch (e) { }
+    });
+    return fixed;
+  }
   function bagXlPut(cell, v, kind) {
-    if (v === null || v === undefined || v === '') { cell.value = null; return; }
+    if (v === null || v === undefined || v === '') { bagXlSetValue(cell, null); return; }
     if (kind === 'date') {
       var ser = bagSerial(v);
-      if (ser === null) { cell.value = String(v); return; }
-      cell.value = ser;                     /* the caller sets dd/mm/yyyy */
+      if (ser === null) { bagXlSetValue(cell, String(v)); return; }
+      bagXlSetValue(cell, ser);             /* the caller sets dd/mm/yyyy */
       return;
     }
     if (kind === 'num') {
       var n = parseFloat(String(v).replace(/,/g, ''));
-      cell.value = isFinite(n) ? parseFloat(n.toFixed(2)) : String(v);
+      bagXlSetValue(cell, isFinite(n) ? parseFloat(n.toFixed(2)) : String(v));
       return;
     }
-    cell.value = String(v);
+    bagXlSetValue(cell, String(v));
   }
   function bagXlWriteRow(ws, t, c, row, mode, tmplRow) {
     /* his own row's look: fill by shift, centred like the rest, his font */
@@ -2965,8 +3008,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
        the same arithmetic his sheet uses. */
     var calc = bagVar(row.weight);
     var kg = ws.getCell(t.row, c.vkg), pct = ws.getCell(t.row, c.vpct);
-    kg.value = calc.kg === '' ? null : calc.kg;
-    pct.value = calc.pct === '' ? null : calc.pct;
+    bagXlSetValue(kg, calc.kg === '' ? null : calc.kg);
+    bagXlSetValue(pct, calc.pct === '' ? null : calc.pct);
     kg.numFmt = 'General'; pct.numFmt = 'General';
   }
   function bagTrim3(v) { return Math.round(v * 1000) / 1000; }
@@ -3016,11 +3059,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       }
       if (g.length > 1 && contiguous) {
         try { ws.mergeCells(r0, c.av, r1, c.av); } catch (e) { }
-        ws.getCell(r0, c.av).value = av;
+        bagXlSetValue(ws.getCell(r0, c.av), av);
         ws.getCell(r0, c.av).numFmt = '0.00';
       } else {
         g.forEach(function (t) {
-          ws.getCell(t.row, c.av).value = av;
+          bagXlSetValue(ws.getCell(t.row, c.av), av);
           ws.getCell(t.row, c.av).numFmt = '0.00';
         });
       }
@@ -3136,7 +3179,20 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         }
       });
       saveRows(); renderTables();
-      var buf = await book.xlsx.writeBuffer();
+      var buf;
+      try {
+        buf = await book.xlsx.writeBuffer();
+      } catch (ew) {
+        /* a shared formula group whose master is already gone would stop the whole
+           write; its clones keep their numbers as values and the save is retried */
+        if (/Shared Formula master/i.test(errText(ew))) {
+          var fixed = bagXlRepairShared(book);
+          buf = await book.xlsx.writeBuffer();
+          if (fixed) done.push('Kept ' + fixed + ' formula cell(s) as their current value so the file stays valid.');
+        } else {
+          throw ew;
+        }
+      }
       var savedName = (handle && handle.name) || file.name || 'workbook.xlsx';
       if (handle && typeof handle.createWritable === 'function') {
         var w = await handle.createWritable();
