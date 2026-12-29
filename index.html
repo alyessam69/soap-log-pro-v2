@@ -948,7 +948,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test61</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test62</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -3075,6 +3075,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (!box) return;
     box.className = 'msg ' + (kind || '');
     box.innerHTML = html;
+    try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { }
   }
   /* the water sheet: the one whose header row says Date / Shift with PH, Cond and
      TDS under a Crack Water group and a Preparation Water group */
@@ -3160,7 +3161,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var original = await file.arrayBuffer();
       var book = await new ExcelJS.Workbook().xlsx.load(original.slice(0));
       var hit = waterFindSheet(book);
-      if (!hit) throw new Error('no sheet here has the Date / Shift / PH / Cond / TDS headers');
+      if (!hit) throw new Error('no sheet in this workbook has a Date / Shift / PH / Cond / TDS header row. Sheets in this file: ' + bagXlSheetNames(book));
       var ws = hit.ws;
       var lastRow = 0, dateRow = 0, shiftRow = {};
       ws.eachRow({ includeEmpty: false }, function (row, rn) {
@@ -3198,7 +3199,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         var w = await handle.createWritable();
         await w.write(buf);
         await w.close();
-        waterMsg('✓ <b>' + where + '</b><br>The same file was updated in place: <b>' + xlEsc(savedName) + '</b> — nothing else in it changed.', 'ok');
+        waterMsg('✓ <b>' + where + '</b><br>✓ Written into <b>' + xlEsc(savedName) + '</b> in place — nothing else in it changed.', 'ok');
         toast('Water row written into ' + savedName);
       } else {
         var a = document.createElement('a');
@@ -3561,7 +3562,31 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     var want = String(name).trim().toLowerCase();
     var list = book.worksheets || [];
     for (var i = 0; i < list.length; i++) if (String(list[i].name).trim().toLowerCase() === want) return list[i];
+    /* the sheet may have been renamed: the header row is the real contract, so a
+       sheet whose first rows carry No / date / Shift / Bag No / weight is the bag
+       table whatever it is called */
+    for (var j = 0; j < list.length; j++) {
+      if (bagXlLooksLikeBagTable(list[j])) return list[j];
+    }
     return null;
+  }
+  function bagXlLooksLikeBagTable(ws) {
+    for (var r = 1; r <= 12; r++) {
+      var hasNo = false, hasShift = false, hasBag = false, hasWt = false;
+      for (var c = 1; c <= 20; c++) {
+        var v = String(ws.getCell(r, c).value == null ? '' : ws.getCell(r, c).value).trim().toLowerCase();
+        if (!v) continue;
+        if (v === 'no' || v === 'no.' || v === 'number') hasNo = true;
+        if (v.indexOf('shift') === 0) hasShift = true;
+        if (v.indexOf('bag') === 0) hasBag = true;
+        if (v.indexOf('weight') >= 0) hasWt = true;
+      }
+      if (hasNo && hasShift && (hasBag || hasWt)) return true;
+    }
+    return false;
+  }
+  function bagXlSheetNames(book) {
+    return ((book && book.worksheets) || []).map(function (w) { return w.name; }).join(', ');
   }
   function bagXlHeaderRow(ws, c) {
     for (var r = 1; r <= 12; r++) {
@@ -3831,6 +3856,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (!box) return;
     box.className = 'msg ' + (kind || '');
     box.innerHTML = html;
+    try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { }
     box.style.display = 'block';
   }
   /* the plain picker: one hidden <input type=file>, resolved on change. It is
@@ -3905,7 +3931,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         try {
         var c = BAG_COL[m];
         var ws = bagXlSheet(book, SHEET_NAME[m]);
-        if (!ws) { done.push('⚠ <b>' + SHEET_NAME[m] + '</b>: no sheet with that name — ' + MODE_NAME[m] + ' skipped'); return; }
+        if (!ws) { done.push('⚠ <b>' + MODE_NAME[m] + '</b>: no sheet with that name, and no sheet here has a No / date / Shift / Bag No / weight header row — skipped. Sheets in this file: ' + bagXlSheetNames(book)); return; }
         var list = bagSortRows(m);
         var plan = bagXlPlan(ws, c, list.length);
         if (!plan) { done.push('⚠ <b>' + ws.name + '</b>: the header row was not found'); return; }
@@ -3955,7 +3981,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         var w = await handle.createWritable();
         await w.write(buf);
         await w.close();
-        done.push('The same file was updated in place: <b>' + savedName + '</b> — no copy, no new name.');
+        done.push('✓ Written into <b>' + savedName + '</b> in place — no copy, no new name.');
       } else {
         var a = document.createElement('a');
         a.href = URL.createObjectURL(buf);
