@@ -934,7 +934,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test54</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test55</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -1050,6 +1050,21 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     </div>
     <div id="writeMsg" class="msg"></div>
     <p class="foot">One workbook: the Saponification rows go to "Saponification Packaing" and the Soap Bar rows to "Soap Bar Noodles". A row the sheet has already numbered keeps that number, anything more carries on from the sheet's own last No, and a sheet with no numbers starts at 1. Copy gives the rows of one day and shift as a real table, with no No in it, so you type the number yourself; the Daily Av% cell comes merged over the group and the weights come as numbers. Write into Excel puts the same values into your own workbook, in the first row that has no data.</p>
+  </section>
+
+  <section id="waterSec">
+    <h2>💧 Water Analysis</h2>
+    <div class="bar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+      <label>Date <input id="wDate" type="date"></label>
+      <label>Cond → TDS factor <input id="wFactor" type="number" step="0.01" min="0.1" max="1" inputmode="decimal" value="0.5" style="width:80px"></label>
+    </div>
+    <div class="tblWrap"><table id="tblWater"></table></div>
+    <div class="btns">
+      <button id="btnCopyWater" class="primary">Copy to Excel</button>
+      <button id="btnWriteWater" class="primary">📊 Write into Excel</button>
+    </div>
+    <div id="waterMsg" class="msg"></div>
+    <p class="foot">One form for both samples: Crack water (pH, Cond, TDS) and Preparation water (pH, Cond, TDS), a row for each shift A/B/C of the chosen date. Type Cond and the TDS is filled from it with the factor above — the TDS stays editable, and a TDS you type yourself is never overwritten. Copy gives the date's three rows in your sheet's own column order (Shift, then pH, Cond, TDS, pH, Cond, TDS) to paste at column E; the date column is already in your sheet. Write into Excel puts the same values in your workbook, in the row of that date and shift, and changes nothing else.</p>
   </section>
 
   <section id="dataSec">
@@ -2776,6 +2791,316 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       'Copied ' + lines.length + ' row(s) — ' + MODE_NAME[mode] + ', Daily Av% merged over each group');
   }
 
+  /* ---------- Water analysis: Crack water + Preparation water, one form ----------
+     A daily log of pH / Cond / TDS for the two waters he tests every shift. Kept
+     in its own key so nothing about the bag rows, the shift tables or the cloud
+     document changes; the entries survive an app update because they live in the
+     app's own storage, exactly like the bag rows do. */
+  var WATER_KEY = 'water.rows.v1';
+  var WATER_FACTOR_KEY = 'water.factor.v1';
+  var water = {};
+  var waterSaveTimer = null;
+  function waterLoad() {
+    try {
+      var o = JSON.parse(localStorage.getItem(WATER_KEY) || '{}');
+      water = (o && typeof o === 'object') ? o : {};
+    } catch (e) { water = {}; }
+  }
+  function waterSave() {
+    clearTimeout(waterSaveTimer);
+    waterSaveTimer = setTimeout(function () {
+      try { localStorage.setItem(WATER_KEY, JSON.stringify(water)); } catch (e) { }
+    }, 250);
+  }
+  function waterFactor() {
+    var v = parseFloat(($('wFactor') && $('wFactor').value) || localStorage.getItem(WATER_FACTOR_KEY) || '0.5');
+    if (!isFinite(v) || v <= 0) v = 0.5;
+    return v;
+  }
+  function waterPad2(n) { return (n < 10 ? '0' : '') + n; }
+  function waterDmy(d) { return waterPad2(d.getDate()) + '/' + waterPad2(d.getMonth() + 1) + '/' + d.getFullYear(); }
+  function waterToday() { return waterDmy(new Date()); }
+  function waterIsoToDmy(iso) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''));
+    return m ? (m[3] + '/' + m[2] + '/' + m[1]) : '';
+  }
+  function waterDmyToIso(dmy) {
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(dmy || ''));
+    return m ? (m[3] + '-' + waterPad2(+m[2]) + '-' + waterPad2(+m[1])) : '';
+  }
+  /* the chosen date is kept here as well as in the field: the page restores its
+     inputs from saved state, and a date field given a value it cannot parse
+     comes back empty, which would quietly move the entry to today */
+  var waterSel = '';
+  function waterDate() {
+    var iso = ($('wDate') && $('wDate').value) || '';
+    var d = waterIsoToDmy(iso);
+    if (d) { waterSel = d; return d; }
+    return waterSel || waterToday();
+  }
+  function waterBlank(v) { return v === null || v === undefined || String(v).trim() === ''; }
+  function waterRec(date, shift) {
+    var k = date + '|' + shift;
+    if (!water[k] || typeof water[k] !== 'object') water[k] = { date: date, shift: shift };
+    var r = water[k];
+    r.date = date; r.shift = shift;
+    ['crack', 'prep'].forEach(function (g) {
+      if (!r[g] || typeof r[g] !== 'object') r[g] = {};
+      ['ph', 'cond', 'tds'].forEach(function (f) { if (r[g][f] === undefined) r[g][f] = ''; });
+    });
+    if (!r.manual || typeof r.manual !== 'object') r.manual = {};
+    return r;
+  }
+  function waterHasData(r) {
+    return ['crack', 'prep'].some(function (g) {
+      return ['ph', 'cond', 'tds'].some(function (f) { return !waterBlank(r[g][f]); });
+    });
+  }
+  function waterRowsFor(date) {
+    return ['A', 'B', 'C'].map(function (sh) { return { shift: sh, rec: waterRec(date, sh) }; })
+      .filter(function (x) { return waterHasData(x.rec); });
+  }
+  function renderWater() {
+    var tbl = $('tblWater');
+    if (!tbl) return;
+    if (waterSel && $('wDate')) {
+      var want = waterDmyToIso(waterSel);
+      if (want && $('wDate').value !== want) $('wDate').value = want;
+    }
+    var date = waterDate();
+    var h = '<thead><tr><th></th><th colspan="3">Crack Water</th><th colspan="3">Preparation Water</th></tr>' +
+      '<tr><th>Shift</th><th>pH</th><th>Cond</th><th>TDS</th><th>pH</th><th>Cond</th><th>TDS</th></tr></thead><tbody>';
+    ['A', 'B', 'C'].forEach(function (sh) {
+      var r = waterRec(date, sh);
+      h += '<tr><th>' + sh + '</th>';
+      [['crack', 'ph'], ['crack', 'cond'], ['crack', 'tds'], ['prep', 'ph'], ['prep', 'cond'], ['prep', 'tds']].forEach(function (f) {
+        h += '<td><input id="w_' + f[0] + '_' + f[1] + '_' + sh + '" data-g="' + f[0] + '" data-f="' + f[1] + '" data-sh="' + sh +
+          '" inputmode="decimal" autocomplete="off" value="' + xlEsc(r[f[0]][f[1]] || '') + '"></td>';
+      });
+      h += '</tr>';
+    });
+    tbl.innerHTML = h + '</tbody>';
+    Array.prototype.forEach.call(tbl.querySelectorAll('input'), function (inp) {
+      inp.addEventListener('input', onWaterInput);
+      inp.addEventListener('change', onWaterInput);
+    });
+  }
+  function onWaterInput(e) {
+    var inp = e.target;
+    if (!inp || !inp.dataset) return;
+    var g = inp.dataset.g, f = inp.dataset.f, sh = inp.dataset.sh;
+    var r = waterRec(waterDate(), sh);
+    var val = String(inp.value || '').trim();
+    r[g][f] = val;
+    if (f === 'cond' && !r.manual[g]) {
+      /* TDS is estimated from conductivity: the factor above is the meter's own
+         setting, and a value he types himself is never replaced */
+      var cond = parseFloat(val);
+      if (isFinite(cond)) {
+        var tds = String(Math.round(cond * waterFactor() * 100) / 100);
+        r[g].tds = tds;
+        var t = $('w_' + g + '_tds_' + sh);
+        if (t && t !== inp) t.value = tds;
+      }
+    }
+    if (f === 'tds') r.manual[g] = val !== '';
+    r.upd = Date.now();
+    waterSave();
+  }
+  function copyWater() {
+    var date = waterDate();
+    var list = waterRowsFor(date);
+    if (!list.length) { toast('No water readings for ' + date); return; }
+    var esc = function (v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); };
+    var textCell = function (v) { return '<td style="mso-number-format:\'\\@\'">' + esc(v) + '</td>'; };
+    var numCell = function (v) { return '<td>' + esc(v) + '</td>'; };
+    var html = ['<table border="1" style="border-collapse:collapse">'];
+    var lines = [];
+    list.forEach(function (x) {
+      var r = x.rec;
+      html.push('<tr>' + [textCell(x.shift), numCell(r.crack.ph), numCell(r.crack.cond), numCell(r.crack.tds),
+        numCell(r.prep.ph), numCell(r.prep.cond), numCell(r.prep.tds)].join('') + '</tr>');
+      lines.push([x.shift, r.crack.ph, r.crack.cond, r.crack.tds, r.prep.ph, r.prep.cond, r.prep.tds]
+        .map(function (v) { return v == null ? '' : String(v); }).join('\t'));
+    });
+    html.push('</table>');
+    copyRich(html.join(''), lines.join('\n'), 'Copied ' + lines.length + ' row(s) — paste at column E of the ' + date + ' block');
+  }
+  function waterMsg(html, kind) {
+    var box = $('waterMsg');
+    if (!box) return;
+    box.className = 'msg ' + (kind || '');
+    box.innerHTML = html;
+  }
+  /* the water sheet: the one whose header row says Date / Shift with PH, Cond and
+     TDS under a Crack Water group and a Preparation Water group */
+  function waterFindSheet(book) {
+    var sheets = (book && book.worksheets) || [];
+    for (var i = 0; i < sheets.length; i++) {
+      var ws = sheets[i];
+      for (var hr = 1; hr <= 8; hr++) {
+        var cD = 0, cE = 0;
+        for (var c = 1; c <= 12; c++) {
+          var v = String(ws.getCell(hr, c).value == null ? '' : ws.getCell(hr, c).value).trim().toLowerCase();
+          if (v === 'date') cD = c;
+          if (v === 'shift') cE = c;
+        }
+        if (!cD || !cE || cE !== cD + 1) continue;
+        /* ExcelJS hands back a merged cell's text on every cell of the merge, so
+           the group starts at the FIRST column that carries its name */
+        var crack = 0, prep = 0;
+        [hr, hr - 1, hr + 1].forEach(function (gr) {
+          if (gr < 1 || (crack && prep)) return;
+          for (var c2 = cE + 1; c2 <= cE + 12; c2++) {
+            var t = String(ws.getCell(gr, c2).value == null ? '' : ws.getCell(gr, c2).value).trim().toLowerCase();
+            if (t.indexOf('crack') === 0 && !crack) crack = c2;
+            if (t.indexOf('prep') === 0 && !prep) prep = c2;
+          }
+        });
+        if (!crack || !prep) continue;
+        var sub = hr + 1, ok = true;
+        [crack, prep].forEach(function (c0) {
+          var want = ['ph', 'cond', 'tds'];
+          for (var k = 0; k < 3; k++) {
+            var v2 = String(ws.getCell(sub, c0 + k).value == null ? '' : ws.getCell(sub, c0 + k).value).trim().toLowerCase();
+            if (v2.indexOf(want[k]) !== 0) ok = false;
+          }
+        });
+        if (!ok) continue;
+        return { ws: ws, cD: cD, cE: cE, crack: crack, prep: prep };
+      }
+    }
+    return null;
+  }
+  async function writeWater(btn) {
+    var date = waterDate();
+    var list = waterRowsFor(date);
+    if (!list.length) { waterMsg('No water readings for <b>' + xlEsc(date) + '</b> — nothing was written and your file was not changed.', 'no'); return; }
+    var handle = null, file = null, pickPromise = null, picked = null;
+    if (btn) { btn.disabled = true; btn.textContent = 'Opening the workbook…'; }
+    try {
+      if (typeof window.showOpenFilePicker === 'function') {
+        try {
+          pickPromise = window.showOpenFilePicker({ types: XLSX_TYPES, multiple: false });
+          if (pickPromise && typeof pickPromise.catch === 'function') pickPromise.catch(function () { });
+        } catch (e) { pickPromise = null; }
+      }
+      var ExcelJS = await bagEngine();
+      if (pickPromise) {
+        try { picked = await pickPromise; } catch (e) {
+          if (e && e.name === 'AbortError') { if (btn) { btn.disabled = false; btn.textContent = '📊 Write into Excel'; } return; }
+          picked = null;
+        }
+        if (picked && Array.isArray(picked)) picked = picked[0];
+        if (picked && typeof picked.getFile === 'function') handle = picked;
+      }
+      if (handle) file = await handle.getFile();
+      else {
+        file = await pickFileFallback();
+        if (!file) { if (btn) { btn.disabled = false; btn.textContent = '📊 Write into Excel'; } return; }
+      }
+      if (btn) btn.textContent = 'Writing into the workbook…';
+      var original = await file.arrayBuffer();
+      var book = await new ExcelJS.Workbook().xlsx.load(original.slice(0));
+      var hit = waterFindSheet(book);
+      if (!hit) throw new Error('no sheet here has the Date / Shift / PH / Cond / TDS headers');
+      var ws = hit.ws;
+      /* where this date sits: his sheet keeps one date over three rows, one per shift */
+      var lastRow = 0, dateRow = 0, shiftRow = {};
+      ws.eachRow({ includeEmpty: false }, function (row, rn) {
+        if (rn > lastRow) lastRow = rn;
+        var dv = ws.getCell(rn, hit.cD).value;
+        var txt = String(dv == null ? '' : dv).trim();
+        if (!dateRow && (txt === date || txt === waterDmyToIso(date))) dateRow = rn;
+        var sv = String(ws.getCell(rn, hit.cE).value == null ? '' : ws.getCell(rn, hit.cE).value).trim().toUpperCase();
+        if (sv && ['A', 'B', 'C'].indexOf(sv) >= 0) shiftRow[rn] = sv;
+      });
+      var bySheet = {}, ent = bySheet[ws.name] = { writes: [], tmplRow: lastRow, merges: [] };
+      var placed = [];
+      if (dateRow) {
+        var map = {};
+        for (var r = dateRow; r <= dateRow + 2; r++) if (shiftRow[r]) map[shiftRow[r]] = r;
+        list.forEach(function (x) {
+          var row = map[x.shift];
+          if (!row) return;
+          placed.push(x.shift + '→row ' + row);
+          addWaterWrites(ent, hit, row, x.rec);
+        });
+      } else {
+        /* his sheet gives every date three rows, one per shift, with the date
+           merged over them — a new block keeps that shape even when only one
+           shift is filled, so the other shifts land in their own row later */
+        var base = lastRow + 1;
+        ['A', 'B', 'C'].forEach(function (sh, i) {
+          var row = base + i;
+          if (i === 0) ent.writes.push({ row: row, col: hit.cD, text: date });
+          ent.writes.push({ row: row, col: hit.cE, text: sh });
+          var found = null;
+          list.forEach(function (x) { if (x.shift === sh) found = x; });
+          if (found) { addWaterWrites(ent, hit, row, found.rec, true); placed.push(sh + '→row ' + row + ' (new)'); }
+        });
+        ent.merges.push(bagColLetters(hit.cD) + base + ':' + bagColLetters(hit.cD) + (base + 2));
+      }
+      if (!placed.length) throw new Error('the ' + date + ' block in the sheet has no row for these shifts');
+      var out = await bagWriteWorkbook(original, bySheet);
+      var buf = out.blob;
+      var savedName = (handle && handle.name) || file.name || 'workbook.xlsx';
+      if (handle && typeof handle.createWritable === 'function') {
+        var w = await handle.createWritable();
+        await w.write(buf);
+        await w.close();
+        waterMsg('✓ <b>' + xlEsc(ws.name) + '</b> · ' + xlEsc(date) + ' · ' + xlEsc(placed.join(', ')) +
+          '<br>The same file was updated in place: <b>' + xlEsc(savedName) + '</b> — nothing else in it changed.', 'ok');
+        toast('Water rows written into ' + savedName);
+      } else {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(buf);
+        a.download = savedName;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
+        waterMsg('⚠ <b>Downloaded a copy, not saved into your file.</b> Replace the old one with it, same name.', 'no');
+      }
+      renderWater();
+    } catch (e) {
+      waterMsg('⚠ ' + xlEsc(e && e.message ? e.message : String(e)) + '<br><b>Nothing was written — your file is untouched.</b>', 'no');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '📊 Write into Excel'; }
+    }
+  }
+  function addWaterWrites(ent, hit, row, rec, skipShift) {
+    if (!skipShift) ent.writes.push({ row: row, col: hit.cE, text: rec.shift });
+    var cols = [[hit.crack, rec.crack], [hit.prep, rec.prep]];
+    cols.forEach(function (pair) {
+      ['ph', 'cond', 'tds'].forEach(function (f, i) {
+        var v = pair[1][f];
+        if (waterBlank(v)) return;
+        var n = parseFloat(String(v).replace(',', '.'));
+        var w = { row: row, col: pair[0] + i };
+        if (isFinite(n) && /^-?\d+(\.\d+)?$/.test(String(v).trim())) w.v = n; else w.text = String(v);
+        ent.writes.push(w);
+      });
+    });
+  }
+  function waterInit() {
+    waterLoad();
+    if (!waterSel) waterSel = waterToday();
+    if ($('wDate')) $('wDate').value = waterDmyToIso(waterSel);
+    var f = localStorage.getItem(WATER_FACTOR_KEY);
+    if ($('wFactor') && f) $('wFactor').value = f;
+    if ($('wFactor')) $('wFactor').addEventListener('input', function () {
+      try { localStorage.setItem(WATER_FACTOR_KEY, String(waterFactor())); } catch (e) { }
+      renderWater();
+    });
+    if ($('wDate')) $('wDate').addEventListener('change', function () {
+      var d = waterIsoToDmy($('wDate').value);
+      if (d) waterSel = d;
+      renderWater();
+    });
+    if ($('btnCopyWater')) $('btnCopyWater').addEventListener('click', copyWater);
+    if ($('btnWriteWater')) $('btnWriteWater').addEventListener('click', function () { writeWater(this); });
+    renderWater();
+  }
+
   /* ---------- Write into Excel: the same engine and the same rules as the
      shift page. His rule (2026-12-24): the rows go in at the first cell that
      has no data, the file keeps its own name, and nothing else in the workbook
@@ -2928,7 +3253,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     }
     return slaves;
   }
-  function bagPatchSheet(xml, writes, styleMap, slaves, tmplRow) {
+  function bagPatchSheet(xml, writes, styleMap, slaves, tmplRow, opts) {
     var sdStart = xml.indexOf('<sheetData');
     if (sdStart < 0) throw new Error('this sheet is not one I can patch safely');
     var sdOpenEnd = xml.indexOf('>', sdStart) + 1;
@@ -2978,7 +3303,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     res = res.replace(/<dimension ref="([A-Z]+)(\d+):([A-Z]+)(\d+)"\s*\/>/, function (all2, c1, r1, c2, r2) {
       return '<dimension ref="' + c1 + r1 + ':' + c2 + Math.max(+r2, maxRow) + '"/>';
     });
-    return { xml: res, skipped: skipped };
+    /* a block we added brings its own merge (the date cell over its three rows);
+       the sheet's merge table only grows, nothing in it is touched */
+    var addedMerges = [];
+    if (opts && opts.merges && opts.merges.length) {
+      var mc = /<mergeCells count="(\d+)"[^>]*>/.exec(res);
+      if (mc) {
+        res = res.replace(mc[0], '<mergeCells count="' + (+mc[1] + opts.merges.length) + '">');
+        res = res.replace('</mergeCells>', opts.merges.map(function (m) { return '<mergeCell ref="' + m + '"/>'; }).join('') + '</mergeCells>');
+        addedMerges = opts.merges.slice();
+      }
+    }
+    return { xml: res, skipped: skipped, merges: addedMerges };
   }
   function bagWritesFromTouch(tmplOf) {
     var bySheet = {}, seen = {};
@@ -3034,7 +3370,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var xml = await bagZipText(list, part);
       if (!xml) throw new Error('the sheet "' + sheetName + '" is not in this workbook');
       var styleMap = bagXlStyleMap(xml), slaves = bagXlMergeMasters(xml);
-      var patched = bagPatchSheet(xml, plan.writes, styleMap, slaves, plan.tmplRow);
+      var patched = bagPatchSheet(xml, plan.writes, styleMap, slaves, plan.tmplRow, { merges: plan.merges || [] });
       replace[part] = new TextEncoder().encode(patched.xml);
       if (patched.skipped) notes.push(patched.skipped + ' cell(s) sat inside a merged range and were left alone');
     }
@@ -4025,6 +4361,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     $('btnCopySap').addEventListener('click', function () { copyTable('sap'); });
     $('btnCopySoap').addEventListener('click', function () { copyTable('soap'); });
     $('btnWriteBoth').addEventListener('click', function () { writeBothIntoExcel(this); });
+    waterInit();
     $('btnAddSap').addEventListener('click', function () { addEmptyRow('sap'); });
     $('btnAddSoap').addEventListener('click', function () { addEmptyRow('soap'); });
 
