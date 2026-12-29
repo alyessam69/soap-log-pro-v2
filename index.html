@@ -948,7 +948,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test60</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test61</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -2809,9 +2809,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
      both samples, and only that one row is copied or written. Entries live in their own
      key, so nothing about the bag rows, the shift tables or the cloud document changes. */
   var WATER_KEY = 'water.rows.v1';
+  var WATER_DEL_KEY = 'water.del.v1';
   var WATER_FACTOR_KEY = 'water.factor.v1';
   var WATER_SHIFT_KEY = 'water.shift.v1';
   var water = {};
+  var waterDel = {};
+  var waterDirty = false;
   var waterSaveTimer = null;
   var waterSelDate = '', waterSelShift = '', waterDateManual = false;
   function waterLoad() {
@@ -2819,11 +2822,94 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var o = JSON.parse(localStorage.getItem(WATER_KEY) || '{}');
       water = (o && typeof o === 'object') ? o : {};
     } catch (e) { water = {}; }
+    try {
+      var d = JSON.parse(localStorage.getItem(WATER_DEL_KEY) || '{}');
+      waterDel = (d && typeof d === 'object') ? d : {};
+    } catch (e) { waterDel = {}; }
+  }
+  function saveWaterDel() { try { localStorage.setItem(WATER_DEL_KEY, JSON.stringify(waterDel)); } catch (e) { } }
+  /* the water readings ride in their own bucket of the cloud document, merged
+     entry by entry on its edit time, so two devices cannot overwrite each other
+     and a clear travels as a tombstone instead of an empty list */
+  function waterEntries(section) {
+    var out = {};
+    if (!section) return out;
+    var rowsIn = section.rows || {};
+    Object.keys(rowsIn).forEach(function (k) {
+      var e = rowsIn[k];
+      if (!e) return;
+      if (e.d) { out[k] = { d: 1, t: Number(e.t) || 0 }; return; }
+      if (e.r) out[k] = { r: e.r, t: Number(e.t) || 0 };
+    });
+    var del = section.del || {};
+    Object.keys(del).forEach(function (k) {
+      var t = Number(del[k]) || 0;
+      if (!out[k] || t > out[k].t) out[k] = { d: 1, t: t };
+    });
+    return out;
+  }
+  function waterLocalEntries() {
+    var loc = {};
+    Object.keys(water).forEach(function (k) {
+      var r = water[k];
+      if (r && r.date) loc[k] = { r: r, t: Number(r.upd || 0) };
+    });
+    Object.keys(waterDel).forEach(function (k) {
+      var t = Number(waterDel[k]) || 0;
+      if (!loc[k] || t > loc[k].t) loc[k] = { d: 1, t: t };
+    });
+    return loc;
+  }
+  function waterSectionFrom(entries) {
+    var out = { rows: {}, del: {} };
+    Object.keys(entries).forEach(function (k) {
+      var e = entries[k];
+      if (e.d) out.del[k] = e.t;
+      else if (e.r) out.rows[k] = { r: e.r, t: e.t };
+    });
+    return out;
+  }
+  function waterMerge(remoteSection) {
+    var rem = waterEntries(remoteSection);
+    var loc = waterLocalEntries();
+    var ids = {};
+    Object.keys(rem).forEach(function (k) { ids[k] = 1; });
+    Object.keys(loc).forEach(function (k) { ids[k] = 1; });
+    var merged = {}, localChanged = false, remoteNeeds = false;
+    Object.keys(ids).forEach(function (k) {
+      var a = rem[k], b = loc[k];
+      var pick = (a && b) ? ((a.t > b.t) ? a : b) : (a || b);
+      merged[k] = pick;
+      if (!a || (b && b.t > a.t)) remoteNeeds = true;
+      if (pick.d) {
+        if (water[k]) { delete water[k]; localChanged = true; }
+        if (Number(waterDel[k] || 0) !== pick.t) { waterDel[k] = pick.t; saveWaterDel(); }
+      } else if (pick.r) {
+        var cur = water[k];
+        if (!cur || Number(cur.upd || 0) < pick.t) {
+          var copy = {};
+          try { copy = JSON.parse(JSON.stringify(pick.r)); } catch (e) { copy = pick.r; }
+          copy.upd = pick.t;
+          water[k] = copy;
+          localChanged = true;
+        }
+      }
+    });
+    if (localChanged) { try { localStorage.setItem(WATER_KEY, JSON.stringify(water)); } catch (e) { } }
+    return { section: waterSectionFrom(merged), localChanged: localChanged, remoteNeedsUpdate: remoteNeeds };
+  }
+  function waterLocalSection() {
+    return { v: { rows: JSON.stringify(waterSectionFrom(waterLocalEntries())) }, t: { rows: Date.now() } };
   }
   function waterSave() {
+    waterDirty = true;
     clearTimeout(waterSaveTimer);
     waterSaveTimer = setTimeout(function () {
       try { localStorage.setItem(WATER_KEY, JSON.stringify(water)); } catch (e) { }
+      if (waterDirty) {
+        waterDirty = false;
+        try { if (window.__cloudPush) window.__cloudPush(900); } catch (e) { }
+      }
     }, 250);
   }
   function waterFactor() {
@@ -2973,8 +3059,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
      are not touched, and the bag clear never touches the water */
   function clearWater() {
     if (!confirm('Clear the water values? Every Crack water and Preparation water reading saved on this phone. The bag tables are kept.')) return;
+    var now = Date.now();
+    Object.keys(water).forEach(function (k) { waterDel[k] = now; });
     water = {};
     try { localStorage.removeItem(WATER_KEY); } catch (e) { }
+    saveWaterDel();
+    waterDirty = true;
+    try { if (window.__cloudPush) window.__cloudPush(400); } catch (e) { }
     renderWater();
     waterMsg('Water values cleared. The bag tables and the shift data are untouched.', '');
     toast('Water values cleared');
@@ -4491,6 +4582,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       bagSnapshot: bagLocalSnapshot,
       bagMerge: bagMerge,
       bagRefresh: bagRefresh,
+      bagLocalSection: function () {
+        return { v: { rows: JSON.stringify(bagMerge(null).section) }, t: { rows: Date.now() } };
+      },
+      waterMerge: waterMerge,
+      waterRefresh: renderWater,
+      waterLocalSection: waterLocalSection,
       touchRow: touchRow,
       rows: rows,
       settings: settings,
@@ -5967,8 +6064,14 @@ function mergeCloudAndLocal(remoteDoc) {
   /* keep any key this build does not know about: the document is shared */
   const keep = (remoteDoc && typeof remoteDoc === 'object') ? Object.assign({}, remoteDoc) : {};
   delete keep.bag;   /* an older build used to park bag rows here */
+  const plain = Object.assign(keep, { v: 2, sv: 2, ts: remTs, b: remB });
+  /* the bag rows and the water readings are not shift fields: their buckets are
+     always written from this device's own copy, so a push that did not read the
+     document first can never drop them */
+  try { if (window.__bag && window.__bag.bagLocalSection) plain.b.BAG = window.__bag.bagLocalSection(); } catch (e) { }
+  try { if (window.__bag && window.__bag.waterLocalSection) plain.b.WATER = window.__bag.waterLocalSection(); } catch (e) { }
   return {
-    mergedPlain: Object.assign(keep, { v: 2, sv: 2, ts: remTs, b: remB }),
+    mergedPlain: plain,
     localChanged,
     remoteNeedsUpdate
   };
@@ -6003,6 +6106,27 @@ async function writeCloudDoc(plainObj, etag) {
    They are not shift fields, so a build that does not know them merges the
    document per field and carries that bucket through untouched: an older
    phone can never wipe the bags. */
+/* The water readings ride in their own bucket ('WATER'), merged entry by entry
+   on its edit time: a newer reading wins, a clear travels as a tombstone, and a
+   device with no water of its own can never blank what the cloud holds. */
+function applyWaterToMerge(remoteDoc, merged) {
+  const W = window.__water || window.__bag;
+  if (!W || typeof W.waterMerge !== 'function') return;
+  let raw = null;
+  try { raw = remoteDoc && remoteDoc.b && remoteDoc.b.WATER && remoteDoc.b.WATER.v ? remoteDoc.b.WATER.v.rows : null; } catch (e) { raw = null; }
+  let remoteWater = null;
+  if (raw) { try { remoteWater = JSON.parse(raw); } catch (e) { remoteWater = null; } }
+  const res = W.waterMerge(remoteWater);
+  if (res.localChanged && typeof W.waterRefresh === 'function') {
+    try { W.waterRefresh(); } catch (e) { }
+  }
+  if (res.remoteNeedsUpdate) {
+    merged.mergedPlain.b = merged.mergedPlain.b || {};
+    merged.mergedPlain.b.WATER = { v: { rows: JSON.stringify(res.section) }, t: { rows: Date.now() } };
+    merged.remoteNeedsUpdate = true;
+  }
+}
+
 function applyBagToMerge(remoteDoc, merged) {
   const B = window.__bag;
   if (!B || typeof B.bagMerge !== 'function') return;
@@ -6063,7 +6187,7 @@ async function syncNow(opts = {}) {
        path below, so nothing is ever overwritten unseen. */
     if (!opts.pullOnly && SYNC.etag && !opts.forcePull) {
       try {
-        const local = mergeCloudAndLocal(null);
+        const local = mergeCloudAndLocal(SYNC.lastDoc || null);
         await writeCloudDoc(local.mergedPlain, SYNC.etag);
         SYNC.last = Date.now();
         syncPersistMeta();
@@ -6076,6 +6200,7 @@ async function syncNow(opts = {}) {
       }
     }
     let round = await readCloudDoc();
+    SYNC.lastDoc = round.doc;
     if (round.legacyEncrypted) { SYNC.pin = ''; syncPersistMeta(); }
     let merged = mergeCloudAndLocal(round.doc);
 
@@ -6088,6 +6213,7 @@ async function syncNow(opts = {}) {
        feel frozen while it synced */
     if (merged.remoteNeedsUpdate && !merged.localChanged) queueRefresh();
     try { applyBagToMerge(round.doc, merged); } catch (e) { }
+    try { applyWaterToMerge(round.doc, merged); } catch (e) { }
     if ((merged.remoteNeedsUpdate || opts.forcePush || round.legacyEncrypted) && !opts.pullOnly) {
       try {
         await writeCloudDoc(merged.mergedPlain, round.etag);
@@ -6096,12 +6222,14 @@ async function syncNow(opts = {}) {
         /* another device wrote between our read and our write:
            read its version, merge again, and write once more */
         round = await readCloudDoc();
+        SYNC.lastDoc = round.doc;
         merged = mergeCloudAndLocal(round.doc);
         if (applyAutoDates() || merged.localChanged) {
           saveLocalState();
         }
         if (merged.remoteNeedsUpdate && !merged.localChanged) queueRefresh();
         try { applyBagToMerge(round.doc, merged); } catch (e) { }
+    try { applyWaterToMerge(round.doc, merged); } catch (e) { }
         await writeCloudDoc(merged.mergedPlain, round.etag);
       }
     }
