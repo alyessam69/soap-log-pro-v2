@@ -1,4 +1,4 @@
-const CACHE_NAME = 'soap-pro-v2-cache-v57';
+const CACHE_NAME = 'soap-pro-v2-cache-v58';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './vendor/exceljs.min.js', './android-bridge.js'];
 
 self.addEventListener('install', event => {

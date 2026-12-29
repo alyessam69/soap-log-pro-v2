@@ -948,7 +948,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test62b</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test63</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -3370,6 +3370,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   function bagXlCellXml(ref, styleId, w, existing) {
     var sAttr = styleId ? ' s="' + styleId + '"' : '';
     var f = existing ? /<f\b[^>]*\/>|<f\b[^>]*>[\s\S]*?<\/f>/.exec(existing) : null;
+    if (!f && w.f) {
+      var fxml = '<f>' + xlEsc(w.f) + '</f>';
+      if (w.text !== undefined) return '<c r="' + ref + '"' + sAttr + ' t="str">' + fxml + '<v>' + xlEsc(w.text) + '</v></c>';
+      return '<c r="' + ref + '"' + sAttr + '>' + fxml + '<v>' + bagXlNumText(w.v) + '</v></c>';
+    }
     if (f && w.text !== undefined) return '<c r="' + ref + '"' + sAttr + ' t="str">' + f[0] + '<v>' + xlEsc(w.text) + '</v></c>';
     if (f) return '<c r="' + ref + '"' + sAttr + '>' + f[0] + '<v>' + bagXlNumText(w.v) + '</v></c>';
     if (w.text !== undefined) return '<c r="' + ref + '"' + sAttr + ' t="inlineStr"><is><t xml:space="preserve">' + xlEsc(w.text) + '</t></is></c>';
@@ -3497,6 +3502,12 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (typeof v === 'string') return v === '' ? null : { text: v };
     if (v instanceof Date) return { v: (v.getTime() - Date.UTC(1899, 11, 30)) / 86400000 };
     if (typeof v === 'object') {
+      /* a formula we set on a fresh row: written as a formula, not as its number */
+      if (typeof v.formula === 'string' && !v.sharedFormula) {
+        var rv = v.result;
+        if (typeof rv !== 'number' || !isFinite(rv)) rv = 0;
+        return { v: rv, f: v.formula };
+      }
       if (v.formula || v.sharedFormula) {
         var r = v.result;
         if (typeof r === 'number' && isFinite(r)) return { v: r };
@@ -7849,7 +7860,29 @@ function xlWriteRow(ws, r, h, L, t, tmpl, isFirst, isLast) {
   if (tmpl && tmpl.height) ws.getRow(r).height = tmpl.height;   /* the height of the factory */
   const ws2 = [];
   for (let k = 0; k < n; k++) { const w = parseW(t[11 + k]); if (!isNaN(w)) ws2.push(w); }
-  xlSetValue(avg, ws2.length ? xl2dec(ws2.reduce((a, b) => a + b, 0) / ws2.length) : null);
+  xlSetAvg(avg, r, h, ws2.length ? xl2dec(ws2.reduce((a, b) => a + b, 0) / ws2.length) : 0);
+}
+function xlColLetters(n) {
+  let s = '';
+  while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+/* The factory sheets keep the average of the row's weights as a formula
+   (=AVERAGE(M481:T481)). A row the app adds gets that same formula rebased to
+   its own row, with the number it computes stored beside it - never a bare
+   number, and never a blank cell (Aly, 2026-12-29). A row that already carries
+   the sheet's own formula keeps it and only has its stored result refreshed. */
+function xlSetAvg(cell, r, h, val) {
+  if (window.__xlpatch) window.__xlpatch.touch(cell);
+  const cur = cell.value;
+  /* the row already carries the sheet's own average formula (a shared group or a
+     plain formula): keep it exactly as it is and only store its new result */
+  if (cur && typeof cur === 'object' && (cur.formula || cur.sharedFormula || cur.shareType === 'shared')) {
+    cell.value = Object.assign({}, cur, { result: val });
+    return;
+  }
+  const range = xlColLetters(h.firstW) + r + ':' + xlColLetters(h.lastW) + r;
+  cell.value = { formula: 'AVERAGE(' + range + ')', result: val };
 }
 
 function xlSetStatus(s, txt, bad) {
@@ -7963,6 +7996,7 @@ async function xlLoad(s) {
     xlBytes = await file.arrayBuffer();
     xlBook = await new ExcelJS.Workbook().xlsx.load(xlBytes.slice(0));
     xlRemember(handle);
+    xlDiag('xl: opened ' + xlName + ' · sheets ' + ((xlBook && xlBook.worksheets) || []).map(function (w) { return w.name; }).join(', '));
     xlNoteFor(s);
     xlFresh = true;
     xlPlan(s);
@@ -8022,6 +8056,9 @@ async function xlReconnect(s) {
    "It said ok" is not the same as "the file has the rows": a workbook that lives
    in Drive, or a file another app holds open, can refuse the write without any
    error. So the result he sees is what the saved file actually holds. */
+function xlDiag(msg) {
+  try { if (window.__shrDiag) window.__shrDiag(msg); } catch (e) { }
+}
 async function xlCheckSaved(handle, expect) {
   const ExcelJS = await xlEngine();
   const f = await handle.getFile();
@@ -8102,7 +8139,12 @@ async function xlWrite(s) {
     /* the same rule as the bag tables: his workbook is patched, never rebuilt */
     const bySheetShift = window.__xlpatch.end(SHEET_TMPL_SHIFT);
     const countShift = Object.keys(bySheetShift).reduce((n, k) => n + bySheetShift[k].writes.length, 0);
-    if (!countShift) throw new Error('nothing could be placed in this workbook — it was left as it was');
+    if (!countShift) {
+      /* say WHY each line was skipped: one generic line tells him nothing */
+      const why = done.length ? done.join(' · ') : 'no line was chosen';
+      xlDiag('xl: nothing to write — ' + why);
+      throw new Error('nothing was written, the workbook is as it was: ' + why);
+    }
     const outShift = await window.__xlpatch.write(original, bySheetShift);
     const buf = outShift.blob;
     /* write, then prove it from the saved bytes: if the rows are not in the file
@@ -8129,6 +8171,7 @@ async function xlWrite(s) {
     }
     xlPlan(s);
     if (inPlace) {
+      xlDiag('xl: wrote and read back — ' + done.join(' · '));
       xlSetStatus(s, '✅ ' + done.join(' · ') + ' — written into ' + xlName + ' and read back from the saved file.');
     } else {
       const a = document.createElement('a');
@@ -8136,6 +8179,7 @@ async function xlWrite(s) {
       a.download = xlName || 'workbook.xlsx';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+      xlDiag('xl: in-place write did not stick' + (why ? ' (' + why + ')' : '') + ' — saved a copy');
       xlSetStatus(s, '⬇️ ' + done.join(' · ') + ' — ' +
         (why ? 'this file did not keep the rows (' + why + '), so the updated copy was saved instead: replace your workbook with it.'
              : 'this browser cannot write into the file in place, so the updated copy was saved: replace your workbook with it.'), !!why);
