@@ -122,15 +122,6 @@ nav label.as input, nav label.as select {
   padding: 2px 5px;
   font-size: 12.5px;
 }
-@media (max-width: 460px) {
-  /* the tabs used to scroll sideways, which clipped the shift name behind the
-     next tab: on a phone they wrap onto their own line and all stay readable */
-  nav { padding: 6px 10px; gap: 6px; }
-  nav .tabsrow { order: 3; flex: 0 0 100%; width: 100%; flex-wrap: wrap; overflow-x: visible; gap: 5px; }
-  nav .tools { order: 2; }
-  nav a.tab { padding: 5px 8px; font-size: 12.5px; }
-  nav .badge-v2 { font-size: 10px; padding: 2px 6px; }
-}
 /* the compact nav + the phone layout */
 nav .tabsrow {
   display: flex;
@@ -686,14 +677,13 @@ td.fa-cell {
 /* the phone: bigger targets, the data first, no zoom on the inputs */
 @media (max-width: 560px) {
   body { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
-  nav { padding: 6px 10px; gap: 8px; }
+  nav { padding: 6px 8px; gap: 6px; }
   nav .brand { font-size: 13.5px; }
   nav .bname { display: none; }
-  nav a.tab { padding: 9px 11px; font-size: 14px; white-space: nowrap; flex: 0 0 auto; }
+  nav a.tab { padding: 7px 7px; font-size: 13px; white-space: nowrap; flex: 0 0 auto; }
+  nav .badge-v2 { font-size: 10px; padding: 2px 6px; }
   nav .brand { margin-right: 4px; }
-  /* the tabs take a line of their own and wrap: side by side in a phone header
-     the last one used to be clipped behind the next */
-  nav .tabsrow { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; overflow-x: visible; row-gap: 5px; }
+  nav .tabsrow { flex: 1 1 0; min-width: 0; }
   /* only the page that is open becomes a column - the others stay hidden */
   #sh1.on, #sh2.on, #sh3.on { display: flex; flex-direction: column; }
 
@@ -958,13 +948,13 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test58</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test59</span>
   </div>
   <div class="tabsrow">
-      <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
-    <a href="#sh2" class="tab" data-pg="sh2">Shift B</a>
-    <a href="#sh3" class="tab" data-pg="sh3">Shift C</a>
-    <a href="#set" class="tab" data-pg="set" title="Bag &amp; Excel">🏷️ Bag</a>
+      <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
+    <a href="#sh2" class="tab" data-pg="sh2" title="Shift B">B</a>
+    <a href="#sh3" class="tab" data-pg="sh3" title="Shift C">C</a>
+    <a href="#set" class="tab" data-pg="set" title="Bag &amp; Excel">Bag</a>
   </div>
   <details class="tools">
     <summary aria-label="more tools">⋯</summary>
