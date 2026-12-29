@@ -812,6 +812,19 @@ label.btn {
 #bagPage input:focus, #bagPage select:focus { outline: 2px solid var(--acc); outline-offset: -1px; }
 #bagPage label { display: flex; flex-direction: column; font-size: 12px; color: var(--mut); gap: 3px; font-weight: 600; }
 
+#bagPage .wBar { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 8px; }
+#bagPage .wBar label { flex: 1 1 0; min-width: 0; }
+#bagPage .wBar label.wShift { flex: 0 0 74px; }
+#bagPage .wBar label.wFactor { flex: 0 0 84px; }
+#bagPage .wBar input, #bagPage .wBar select { width: 100%; min-width: 0; }
+/* the water table is four columns and must fit the phone: no fixed min-width,
+   a narrow sample column, and the three readings share what is left */
+#bagPage #tblWater { min-width: 0; table-layout: fixed; }
+#bagPage #tblWater th, #bagPage #tblWater td { white-space: normal; padding: 4px 3px; font-size: 12.5px; }
+#bagPage #tblWater th:first-child, #bagPage #tblWater td:first-child { width: 32%; }
+#bagPage #tblWater th:not(:first-child), #bagPage #tblWater td:not(:first-child) { width: 22.66%; text-align: center; }
+#bagPage #tblWater td input { min-width: 0; width: 100%; padding: 4px 2px; font-size: 13px; text-align: center; }
+#bagPage #tblWater tr:nth-child(even) { background: transparent; }
 #bagPage .tblWrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 8px; }
 #bagPage table { border-collapse: collapse; width: 100%; min-width: 620px; font-variant-numeric: tabular-nums; }
 #bagPage th, #bagPage td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 5px 6px; text-align: left; white-space: nowrap; font-size: 13px; }
@@ -934,7 +947,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test56</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test57</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
@@ -985,7 +998,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       <button id="btnGal" class="primary">Choose photos</button>
     </div>
     <input id="fileGal" type="file" accept="image/*" multiple hidden>
-    <p class="foot">Shoot the label with your camera app, then pick the whole day's photos here.</p>
     <p class="foot"><input id="aiKeyIn" type="password" placeholder="Gemini API key (empty = OFF)"> <button type="button" id="aiKeySave">Save key</button></p>
   </section>
 
@@ -1049,20 +1061,19 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       <button id="btnWriteBoth" class="primary">📊 Write both tables into Excel</button>
     </div>
     <div id="writeMsg" class="msg"></div>
-    <p class="foot">One workbook: the Saponification rows go to "Saponification Packaing" and the Soap Bar rows to "Soap Bar Noodles". A row the sheet has already numbered keeps that number, anything more carries on from the sheet's own last No, and a sheet with no numbers starts at 1. Copy gives the rows of one day and shift as a real table, with no No in it, so you type the number yourself; the Daily Av% cell comes merged over the group and the weights come as numbers. Write into Excel puts the same values into your own workbook, in the first row that has no data.</p>
   </section>
 
   <section id="waterSec">
-    <h2>💧 تحليل المية</h2>
-    <div class="bar" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
-      <label>التاريخ <input id="wDate" type="date"></label>
-      <label>الشيفت <select id="wShift"><option>A</option><option>B</option><option>C</option></select></label>
-      <label>معامل <input id="wFactor" type="number" step="0.01" min="0.1" max="1" inputmode="decimal" value="0.5" style="width:70px"></label>
+    <h2>💧 Water Analysis</h2>
+    <div class="wBar">
+      <label class="wDate">Date <input id="wDate" type="date"></label>
+      <label class="wShift">Shift <select id="wShift"><option>A</option><option>B</option><option>C</option></select></label>
+      <label class="wFactor">Factor <input id="wFactor" type="number" step="0.01" min="0.1" max="1" inputmode="decimal" value="0.5"></label>
     </div>
     <div class="tblWrap"><table id="tblWater"></table></div>
     <div class="btns">
-      <button id="btnCopyWater" class="primary">📋 كوبي للإكسل</button>
-      <button id="btnWriteWater" class="primary">📊 كتابة في الإكسل</button>
+      <button id="btnCopyWater" class="primary">📋 Copy to Excel</button>
+      <button id="btnWriteWater" class="primary">📊 Write into Excel</button>
     </div>
     <div id="waterMsg" class="msg"></div>
   </section>
@@ -1093,7 +1104,6 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 <div class="modal hidden" id="regionModal">
   <div class="modalCard">
     <h3 id="regionTitle">Read an area</h3>
-    <p class="foot" style="margin:0 0 8px">Drag the box over just that field, then press Read this area.</p>
     <div class="cropWrap" id="regionWrap">
       <canvas id="regionCanvas"></canvas>
       <div id="regionBox">
@@ -2874,8 +2884,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     }
     if ($('wShift') && $('wShift').value !== waterSelShift) $('wShift').value = waterSelShift;
     var r = waterRec(waterSelDate, waterSelShift);
-    var h = '<thead><tr><th>العينة</th><th>pH</th><th>Cond</th><th>TDS</th></tr></thead><tbody>';
-    [['crack', 'مية الكراك'], ['prep', 'مية التحضير']].forEach(function (g) {
+    var h = '<thead><tr><th>Sample</th><th>pH</th><th>Cond</th><th>TDS</th></tr></thead><tbody>';
+    [['crack', 'Crack Water'], ['prep', 'Preparation Water']].forEach(function (g) {
       h += '<tr><th>' + g[1] + '</th>';
       ['ph', 'cond', 'tds'].forEach(function (f) {
         h += '<td><input id="w_' + g[0] + '_' + f + '" data-g="' + g[0] + '" data-f="' + f +
@@ -2994,7 +3004,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (!one) { waterMsg('No water readings for <b>' + xlEsc(waterDate()) + '</b> shift <b>' + xlEsc(waterShift()) + '</b> — nothing was written and your file was not changed.', 'no'); return; }
     var date = one.date, shift = one.shift;
     var handle = null, file = null, pickPromise = null, picked = null;
-    if (btn) { btn.disabled = true; btn.textContent = 'بيفتح الملف…'; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Opening the workbook…'; }
     try {
       if (typeof window.showOpenFilePicker === 'function') {
         try {
@@ -3005,7 +3015,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var ExcelJS = await bagEngine();
       if (pickPromise) {
         try { picked = await pickPromise; } catch (e) {
-          if (e && e.name === 'AbortError') { if (btn) { btn.disabled = false; btn.textContent = '📊 كتابة في الإكسل'; } return; }
+          if (e && e.name === 'AbortError') { if (btn) { btn.disabled = false; btn.textContent = '📊 Write into Excel'; } return; }
           picked = null;
         }
         if (picked && Array.isArray(picked)) picked = picked[0];
@@ -3014,9 +3024,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       if (handle) file = await handle.getFile();
       else {
         file = await pickFileFallback();
-        if (!file) { if (btn) { btn.disabled = false; btn.textContent = '📊 كتابة في الإكسل'; } return; }
+        if (!file) { if (btn) { btn.disabled = false; btn.textContent = '📊 Write into Excel'; } return; }
       }
-      if (btn) btn.textContent = 'بيكتب في الملف…';
+      if (btn) btn.textContent = 'Writing into the workbook…';
       var original = await file.arrayBuffer();
       var book = await new ExcelJS.Workbook().xlsx.load(original.slice(0));
       var hit = waterFindSheet(book);
@@ -3072,7 +3082,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     } catch (e) {
       waterMsg('⚠ ' + xlEsc(e && e.message ? e.message : String(e)) + '<br><b>Nothing was written — your file is untouched.</b>', 'no');
     } finally {
-      if (btn) { btn.disabled = false; btn.textContent = '📊 كتابة في الإكسل'; }
+      if (btn) { btn.disabled = false; btn.textContent = '📊 Write into Excel'; }
     }
   }
   function waterInit() {
@@ -3711,7 +3721,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     var modes = ['sap', 'soap'].filter(function (m) { return rows[m].length > 0; });
     if (!modes.length) { toast('No rows in either table'); return; }
     var handle = null, file = null;
-    if (btn) { btn.disabled = true; btn.textContent = 'بيفتح الملف…'; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Opening the workbook…'; }
     try {
       /* the picker MUST be asked for inside the click: on the web the browser
          only opens it while it still sees the user gesture, so ask first and
@@ -3749,7 +3759,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
         if (!file) { if (btn) { btn.disabled = false; btn.textContent = '📊 Write both tables into Excel'; } return; }
       }
       if (!file) { writeMsg('Nothing was chosen.', 'no'); return; }
-      if (btn) btn.textContent = 'بيكتب في الملف…';
+      if (btn) btn.textContent = 'Writing into the workbook…';
       var original = await file.arrayBuffer();
       var book = await new ExcelJS.Workbook().xlsx.load(original.slice(0));
       XL_TOUCH = [];
