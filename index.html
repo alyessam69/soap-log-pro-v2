@@ -948,7 +948,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test59</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test60</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -1075,6 +1075,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     <div class="btns">
       <button id="btnCopyWater" class="primary">📋 Copy to Excel</button>
       <button id="btnWriteWater" class="primary">📊 Write into Excel</button>
+      <button id="btnClearWater" class="ghost">Clear water data</button>
     </div>
     <div id="waterMsg" class="msg"></div>
   </section>
@@ -1083,7 +1084,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     <h2>Save</h2>
     <div class="btns">
       <button id="btnSaveAll" class="primary">Save all</button>
-      <button id="btnClearAll" class="ghost">Clear all data</button>
+      <button id="btnClearAll" class="ghost">Clear bag data</button>
     </div>
     <p class="foot" id="saveNote">Nothing saved yet this session.</p>
   </section>
@@ -2967,6 +2968,17 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       .map(function (v) { return v == null ? '' : String(v); }).join('\t');
     copyRich(html, plain, 'Copied ' + one.date + ' shift ' + one.shift + ' — paste at column E of that date');
   }
+  /* the water side has its own clear: it wipes the water readings and nothing
+     else — the bag tables, the shift tables, the settings and the cloud document
+     are not touched, and the bag clear never touches the water */
+  function clearWater() {
+    if (!confirm('Clear the water values? Every Crack water and Preparation water reading saved on this phone. The bag tables are kept.')) return;
+    water = {};
+    try { localStorage.removeItem(WATER_KEY); } catch (e) { }
+    renderWater();
+    waterMsg('Water values cleared. The bag tables and the shift data are untouched.', '');
+    toast('Water values cleared');
+  }
   function waterMsg(html, kind) {
     var box = $('waterMsg');
     if (!box) return;
@@ -3146,6 +3158,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     });
     if ($('btnCopyWater')) $('btnCopyWater').addEventListener('click', copyWater);
     if ($('btnWriteWater')) $('btnWriteWater').addEventListener('click', function () { writeWater(this); });
+    if ($('btnClearWater')) $('btnClearWater').addEventListener('click', clearWater);
     renderWater();
   }
 
@@ -4439,7 +4452,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   }
 
   function clearAll() {
-    if (!confirm('Clear everything? Photos, both tables and the saved state on this phone will be wiped.')) return;
+    if (!confirm('Clear the bag side? Photos, both bag tables and the saved state on this phone. The water values are kept.')) return;
     items = [];
     rows = { sap: [], soap: [] };
     activeId = null;
