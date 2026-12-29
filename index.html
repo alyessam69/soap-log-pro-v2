@@ -122,6 +122,15 @@ nav label.as input, nav label.as select {
   padding: 2px 5px;
   font-size: 12.5px;
 }
+@media (max-width: 460px) {
+  /* the tabs used to scroll sideways, which clipped the shift name behind the
+     next tab: on a phone they wrap onto their own line and all stay readable */
+  nav { padding: 6px 10px; gap: 6px; }
+  nav .tabsrow { order: 3; flex: 0 0 100%; width: 100%; flex-wrap: wrap; overflow-x: visible; gap: 5px; }
+  nav .tools { order: 2; }
+  nav a.tab { padding: 5px 8px; font-size: 12.5px; }
+  nav .badge-v2 { font-size: 10px; padding: 2px 6px; }
+}
 /* the compact nav + the phone layout */
 nav .tabsrow {
   display: flex;
@@ -682,7 +691,9 @@ td.fa-cell {
   nav .bname { display: none; }
   nav a.tab { padding: 9px 11px; font-size: 14px; white-space: nowrap; flex: 0 0 auto; }
   nav .brand { margin-right: 4px; }
-  nav .tabsrow { flex: 1 1 0; min-width: 0; }
+  /* the tabs take a line of their own and wrap: side by side in a phone header
+     the last one used to be clipped behind the next */
+  nav .tabsrow { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; overflow-x: visible; row-gap: 5px; }
   /* only the page that is open becomes a column - the others stay hidden */
   #sh1.on, #sh2.on, #sh3.on { display: flex; flex-direction: column; }
 
@@ -947,13 +958,13 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test57</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test58</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1">Shift A</a>
     <a href="#sh2" class="tab" data-pg="sh2">Shift B</a>
     <a href="#sh3" class="tab" data-pg="sh3">Shift C</a>
-    <a href="#set" class="tab" data-pg="set">🏷️ Bag &amp; Excel</a>
+    <a href="#set" class="tab" data-pg="set" title="Bag &amp; Excel">🏷️ Bag</a>
   </div>
   <details class="tools">
     <summary aria-label="more tools">⋯</summary>
@@ -1066,9 +1077,9 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <section id="waterSec">
     <h2>💧 Water Analysis</h2>
     <div class="wBar">
-      <label class="wDate">Date <input id="wDate" type="date"></label>
+      <label class="wDate">Date <input id="wDate" type="text" inputmode="numeric" lang="en" dir="ltr" autocomplete="off" maxlength="10" placeholder="DD/MM/YYYY"></label>
       <label class="wShift">Shift <select id="wShift"><option>A</option><option>B</option><option>C</option></select></label>
-      <label class="wFactor">Factor <input id="wFactor" type="number" step="0.01" min="0.1" max="1" inputmode="decimal" value="0.5"></label>
+      <label class="wFactor">Factor <input id="wFactor" type="text" inputmode="decimal" lang="en" dir="ltr" autocomplete="off" maxlength="6" value="0.5"></label>
     </div>
     <div class="tblWrap"><table id="tblWater"></table></div>
     <div class="btns">
@@ -2825,9 +2836,34 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     }, 250);
   }
   function waterFactor() {
-    var v = parseFloat(($('wFactor') && $('wFactor').value) || localStorage.getItem(WATER_FACTOR_KEY) || '0.5');
+    var raw = ($('wFactor') && $('wFactor').value) || localStorage.getItem(WATER_FACTOR_KEY) || '0.5';
+    var v = waterNum(raw);
     if (!isFinite(v) || v <= 0) v = 0.5;
     return v;
+  }
+  /* the phone may type its own numerals: everything is read and shown in Latin
+     digits, so the field never turns into Arabic glyphs whatever the locale */
+  function waterLatin(v) {
+    return String(v == null ? '' : v)
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+      .replace(/[\u066B\u060C\u066C]/g, '.');
+  }
+  function waterNum(v) {
+    var t = waterLatin(v).replace(/[^0-9.\-]/g, '');
+    if ((t.match(/\./g) || []).length > 1) t = t.replace(/\.(?=.*\.)/g, '');
+    var n = parseFloat(t);
+    return isFinite(n) ? n : NaN;
+  }
+  function waterParseDmy(v) {
+    var t = waterLatin(v).trim().replace(/[\s.\-]/g, '/');
+    var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+    if (!m) return '';
+    var d = +m[1], mo = +m[2], y = +m[3];
+    if (d < 1 || d > 31 || mo < 1 || mo > 12 || y < 2000 || y > 2100) return '';
+    var dt = new Date(y, mo - 1, d);
+    if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return '';
+    return waterPad2(d) + '/' + waterPad2(mo) + '/' + y;
   }
   function waterPad2(n) { return (n < 10 ? '0' : '') + n; }
   function waterDmy(d) { return waterPad2(d.getDate()) + '/' + waterPad2(d.getMonth() + 1) + '/' + d.getFullYear(); }
@@ -2853,7 +2889,11 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (sh === 'C') d.setDate(d.getDate() - 1);
     return waterDmy(d);
   }
-  function waterDate() { return waterSelDate || waterToday(); }
+  function waterDate() {
+    var typed = waterParseDmy($('wDate') && $('wDate').value);
+    if (typed) waterSelDate = typed;
+    return waterSelDate || waterToday();
+  }
   function waterShift() { return waterSelShift || waterShiftByClock(); }
   function waterBlank(v) { return v === null || v === undefined || String(v).trim() === ''; }
   function waterRec(date, shift) {
@@ -2878,10 +2918,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (!tbl) return;
     if (!waterSelShift) waterSelShift = waterShiftByClock();
     if (!waterSelDate) waterSelDate = waterDateForShift(waterSelShift);
-    if ($('wDate')) {
-      var want = waterDmyToIso(waterSelDate);
-      if (want && $('wDate').value !== want) $('wDate').value = want;
-    }
+    if ($('wDate') && $('wDate').value !== waterSelDate) $('wDate').value = waterSelDate;
     if ($('wShift') && $('wShift').value !== waterSelShift) $('wShift').value = waterSelShift;
     var r = waterRec(waterSelDate, waterSelShift);
     var h = '<thead><tr><th>Sample</th><th>pH</th><th>Cond</th><th>TDS</th></tr></thead><tbody>';
@@ -2909,7 +2946,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (f === 'cond' && !r.manual[g]) {
       /* TDS is estimated from conductivity: the factor above is the meter's own
          setting, and a value he types himself is never replaced */
-      var cond = parseFloat(val);
+      var cond = waterNum(val);
       if (isFinite(cond)) {
         var tds = String(Math.round(cond * waterFactor() * 100) / 100);
         r[g].tds = tds;
@@ -2992,9 +3029,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       ['ph', 'cond', 'tds'].forEach(function (f, i) {
         var v = pair[1][f];
         if (waterBlank(v)) return;
-        var n = parseFloat(String(v).replace(',', '.'));
+        var n = waterNum(v);
         var w = { row: row, col: pair[0] + i };
-        if (isFinite(n) && /^-?\d+(\.\d+)?$/.test(String(v).trim())) w.v = n; else w.text = String(v);
+        if (isFinite(n) && /^-?\d+(\.\d+)?$/.test(waterLatin(v).trim())) w.v = n; else w.text = String(waterLatin(v));
         ent.writes.push(w);
       });
     });
@@ -3092,18 +3129,21 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     try { savedShift = localStorage.getItem(WATER_SHIFT_KEY) || ''; } catch (e) { savedShift = ''; }
     if (savedShift && ['A', 'B', 'C'].indexOf(savedShift) >= 0) waterSelShift = savedShift;
     waterSelDate = waterDateForShift(waterSelShift);
-    if ($('wDate')) $('wDate').value = waterDmyToIso(waterSelDate);
+    if ($('wDate')) $('wDate').value = waterSelDate;
     if ($('wShift')) $('wShift').value = waterSelShift;
     var f = localStorage.getItem(WATER_FACTOR_KEY);
     if ($('wFactor') && f) $('wFactor').value = f;
     if ($('wFactor')) $('wFactor').addEventListener('input', function () {
       try { localStorage.setItem(WATER_FACTOR_KEY, String(waterFactor())); } catch (e) { }
     });
-    if ($('wDate')) $('wDate').addEventListener('change', function () {
-      var d = waterIsoToDmy($('wDate').value);
-      if (d) { waterSelDate = d; waterDateManual = true; }
-      renderWater();
-    });
+    if ($('wDate')) {
+      $('wDate').addEventListener('change', function () {
+        var d = waterParseDmy($('wDate').value);
+        if (d) { waterSelDate = d; waterDateManual = true; }
+        renderWater();
+      });
+      $('wDate').addEventListener('blur', function () { renderWater(); });
+    }
     if ($('wShift')) $('wShift').addEventListener('change', function () {
       var sh = String($('wShift').value || '').toUpperCase();
       if (['A', 'B', 'C'].indexOf(sh) < 0) return;
@@ -5581,6 +5621,9 @@ function refreshAllViews() {
   try {
     $$('input[id]').forEach(inp => {
       if (inp.type === 'checkbox' || inp.type === 'file') return;
+      /* the water form keeps its own state: the shift fields' store must not
+         write into it or overwrite what it shows */
+      if (inp.closest && inp.closest('#waterSec')) return;
       if (STATE.v[inp.id] !== undefined && document.activeElement !== inp && inp.value !== STATE.v[inp.id]) {
         inp.value = STATE.v[inp.id];
       }
@@ -6138,7 +6181,7 @@ function bindAllEvents() {
 
   document.addEventListener('input', ev => {
     const t = ev.target;
-    if (!t || t.closest('#ent') || t.closest('#syncModal')) return;
+    if (!t || t.closest('#ent') || t.closest('#syncModal') || t.closest('#waterSec')) return;
     if (t.tagName === 'INPUT' && t.id && t.type !== 'checkbox' && t.type !== 'file') {
       updateField(t.id, t.value);
     }
