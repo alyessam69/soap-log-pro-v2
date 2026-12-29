@@ -948,7 +948,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test62</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test62b</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -3083,7 +3083,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     var sheets = (book && book.worksheets) || [];
     for (var i = 0; i < sheets.length; i++) {
       var ws = sheets[i];
-      for (var hr = 1; hr <= 8; hr++) {
+      var wlim = Math.min(ws.rowCount || 8, 5000);
+      for (var hr = 1; hr <= wlim; hr++) {
         var cD = 0, cE = 0;
         for (var c = 1; c <= 12; c++) {
           var v = String(ws.getCell(hr, c).value == null ? '' : ws.getCell(hr, c).value).trim().toLowerCase();
@@ -3571,7 +3572,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     return null;
   }
   function bagXlLooksLikeBagTable(ws) {
-    for (var r = 1; r <= 12; r++) {
+    var lim = Math.min(ws.rowCount || 12, 5000);
+    for (var r = 1; r <= lim; r++) {
       var hasNo = false, hasShift = false, hasBag = false, hasWt = false;
       for (var c = 1; c <= 20; c++) {
         var v = String(ws.getCell(r, c).value == null ? '' : ws.getCell(r, c).value).trim().toLowerCase();
@@ -3589,7 +3591,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     return ((book && book.worksheets) || []).map(function (w) { return w.name; }).join(', ');
   }
   function bagXlHeaderRow(ws, c) {
-    for (var r = 1; r <= 12; r++) {
+    var lim = Math.min(ws.rowCount || 12, 5000);
+    for (var r = 1; r <= lim; r++) {
       var v = String(ws.getCell(r, c.no).value == null ? '' : ws.getCell(r, c.no).value).trim().toLowerCase();
       if (v === 'no') return r;
     }
@@ -7854,6 +7857,10 @@ function xlSetStatus(s, txt, bad) {
   if (!st) return;
   st.textContent = txt;
   st.classList.toggle('no', !!bad);
+  /* a result that lands below the fold is a result he never sees */
+  if (txt && /^(✅|⬇️|⚠|ERROR)/.test(txt)) {
+    try { st.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { }
+  }
 }
 function xlPlan(s) {
   const plan = gi('xl-plan-s' + s), st = gi('xl-status-s' + s);
@@ -7955,10 +7962,8 @@ async function xlLoad(s) {
     xlName = (handle && handle.name) || (file && file.name) || 'workbook.xlsx';
     xlBytes = await file.arrayBuffer();
     xlBook = await new ExcelJS.Workbook().xlsx.load(xlBytes.slice(0));
-    const note = gi('xl-note-s' + s);
-    if (note) note.textContent = xlHandle
-      ? '🔒 The file stays open on this device — the rows are written into it directly, no download. Keep this tab open and you can write again any time.'
-      : '⚠ This browser cannot write into the file in place. Use Chrome or Edge on the computer for that — here you get the updated file to replace the old one.';
+    xlRemember(handle);
+    xlNoteFor(s);
     xlFresh = true;
     xlPlan(s);
     return true;
@@ -7967,6 +7972,80 @@ async function xlLoad(s) {
     xlSetStatus(s, 'ERROR: ' + e.message, true);
     return false;
   }
+}
+/* Android hands the whole window to its file picker, and it may rebuild the
+   page while it is away. The app's native layer keeps the chosen file open, so
+   remember which one it was and pick it up again by itself: he must not have to
+   choose the workbook a second time to get his rows written. */
+function xlRemember(handle) {
+  try {
+    if (handle && handle.id) sWrite('xlLast', handle.id + '\u0001' + (handle.name || xlName || ''));
+    else sWrite('xlLast', '');
+  } catch (e) { }
+}
+function xlNoteFor(s) {
+  const note = gi('xl-note-s' + s);
+  if (!note) return;
+  note.textContent = xlHandle
+    ? '🔒 The file stays open on this device — the rows are written into it directly, no download. Keep this tab open and you can write again any time.'
+    : '⚠ This browser cannot write into the file in place. Use Chrome or Edge on the computer for that — here you get the updated file to replace the old one.';
+}
+async function xlReconnect(s) {
+  if (xlHandle || xlBook) return false;
+  if (!window.__shrHandleById) return false;
+  let rec = '';
+  try { rec = String(sRead('xlLast', '') || ''); } catch (e) { rec = ''; }
+  const parts = rec.split('\u0001');
+  if (parts.length < 2 || !parts[0]) return false;
+  let h = null;
+  try { h = window.__shrHandleById(parts[0], parts[1]); } catch (e) { h = null; }
+  if (!h) { try { sWrite('xlLast', ''); } catch (e) { } return false; }
+  try {
+    const ExcelJS = await xlEngine();
+    const f = await h.getFile();
+    xlHandle = h;
+    xlName = parts[1] || h.name || 'workbook.xlsx';
+    xlBytes = await f.arrayBuffer();
+    xlBook = await new ExcelJS.Workbook().xlsx.load(xlBytes.slice(0));
+    xlFresh = true;
+    xlNoteFor(s);
+    xlPlan(s);
+    xlSetStatus(s, '✅ ' + xlName + ' is still connected — press "Write into the file".');
+    return true;
+  } catch (e) {
+    xlHandle = null; xlBook = null;
+    try { sWrite('xlLast', ''); } catch (e2) { }
+    return false;
+  }
+}
+/* After the write, read the file back and look for our rows in what was saved.
+   "It said ok" is not the same as "the file has the rows": a workbook that lives
+   in Drive, or a file another app holds open, can refuse the write without any
+   error. So the result he sees is what the saved file actually holds. */
+async function xlCheckSaved(handle, expect) {
+  const ExcelJS = await xlEngine();
+  const f = await handle.getFile();
+  const ab = await f.arrayBuffer();
+  const bk = await new ExcelJS.Workbook().xlsx.load(ab.slice(0));
+  const bad = [];
+  Object.keys(expect).forEach(name => {
+    const e = expect[name];
+    const w = (bk.worksheets || []).find(x => x.name === name);
+    if (!w) { bad.push(name + ' is missing'); return; }
+    const p = String(e.date).split('/');
+    const got = w.getCell(e.row, e.h.cDate).value;
+    const num = (got && typeof got === 'object' && got.result !== undefined) ? got.result : got;
+    /* ExcelJS hands a date-formatted cell back as a Date, a plain cell as the
+       serial number - both mean the row is there */
+    let okv = false;
+    if (p.length === 3) {
+      if (num instanceof Date) okv = Math.abs(num.getTime() - Date.UTC(+p[2], +p[1] - 1, +p[0])) < 36e5;
+      else if (typeof num === 'number') okv = Math.abs(num - xlSerialDate(+p[0], +p[1], +p[2])) <= 0.5;
+      else if (typeof num === 'string' && num.trim()) okv = true;
+    }
+    if (!okv) bad.push(name + ' row ' + e.row + ' came back empty');
+  });
+  return { bad: bad, bytes: ab };
 }
 async function xlOpen(s) {
   const st = gi('xl-status-s' + s);
@@ -7997,7 +8076,7 @@ async function xlWrite(s) {
     const now = new Date();
     book.created = (book.created instanceof Date && !isNaN(book.created)) ? book.created : now;
     book.modified = now;
-    const done = [];
+    const done = [], expect = {};
     for (const L of xlChosenLines(s)) {
       const ov = xlOverride[L.id];
       let hit = null;
@@ -8017,6 +8096,7 @@ async function xlWrite(s) {
       const tmpl = xlRowTemplate(ws, h);      /* the clean format of this sheet */
       rows.forEach((t, i) => { xlWriteRow(ws, r, h, L, t, tmpl, i === 0, i === rows.length - 1); r++; });
       SHEET_TMPL_SHIFT[ws.name] = (tmpl && tmpl.ref) || 0;
+      expect[ws.name] = { row: start, n: rows.length, h: h, date: rows[0][0], time: rows[0][1] };
       done.push('📥 ' + rows.length + ' row(s) → ' + ws.name + ' row ' + start + (hit.how === 'structure' ? ' (matched by columns)' : ''));
     }
     /* the same rule as the bag tables: his workbook is patched, never rebuilt */
@@ -8025,19 +8105,41 @@ async function xlWrite(s) {
     if (!countShift) throw new Error('nothing could be placed in this workbook — it was left as it was');
     const outShift = await window.__xlpatch.write(original, bySheetShift);
     const buf = outShift.blob;
+    /* write, then prove it from the saved bytes: if the rows are not in the file
+       he gets the updated copy instead of a message that says it worked */
+    let inPlace = false, why = '';
     if (xlHandle) {
-      const w = await xlHandle.createWritable();
-      await w.write(buf);
-      await w.close();
+      try {
+        const w = await xlHandle.createWritable();
+        await w.write(buf);
+        await w.close();
+        const chk = await xlCheckSaved(xlHandle, expect);
+        if (chk.bad.length) why = chk.bad.join(' · ');
+        else {
+          inPlace = true;
+          /* the workbook now is the saved file: the plan below must show where the
+             next write goes, not where this one went */
+          try {
+            xlBytes = chk.bytes;
+            xlBook = await new ExcelJS.Workbook().xlsx.load(chk.bytes.slice(0));
+            xlFresh = true;
+          } catch (e2) { }
+        }
+      } catch (e) { why = (e && e.message) ? e.message : String(e); }
+    }
+    xlPlan(s);
+    if (inPlace) {
+      xlSetStatus(s, '✅ ' + done.join(' · ') + ' — written into ' + xlName + ' and read back from the saved file.');
     } else {
       const a = document.createElement('a');
       a.href = URL.createObjectURL(buf);
       a.download = xlName || 'workbook.xlsx';
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+      xlSetStatus(s, '⬇️ ' + done.join(' · ') + ' — ' +
+        (why ? 'this file did not keep the rows (' + why + '), so the updated copy was saved instead: replace your workbook with it.'
+             : 'this browser cannot write into the file in place, so the updated copy was saved: replace your workbook with it.'), !!why);
     }
-    xlPlan(s);
-    xlSetStatus(s, (xlHandle ? '✅ ' : '⬇️ ') + done.join(' · ') + (xlHandle ? ' — the file was updated in place (no download).' : ' — download the updated file and replace the old one.'));
   } catch (e) {
     xlSetStatus(s, 'ERROR: ' + e.message, true);
   }
@@ -8069,9 +8171,11 @@ async function xlWrite(s) {
     if (!document.hidden) {
       applyAutoDates();          /* keep the shift dates on the right day */
       refreshAllViews();
+      SHIFTS.forEach(([s]) => { xlReconnect(s).catch(function () { }); });   /* the picker may have rebuilt the page */
       syncNow({ pullOnly: true });
     }
   });
+  SHIFTS.forEach(([s]) => { xlReconnect(s).catch(function () { }); });
 
   const ib = gi('install');
   let deferredPrompt = null;

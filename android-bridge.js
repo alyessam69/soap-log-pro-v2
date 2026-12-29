@@ -239,59 +239,63 @@
     }catch(e){ dlog('ERR download interceptor: '+e); }
     return origAnchorClick.call(this);
   };
+  function shrMakeHandle(hid, name){
+    function getFile(){
+      return op('read',{id:hid}).then(function(f){
+        var bytes=b64ToBytes(f.b64);
+        return {
+          name:f.name||name,
+          lastModified:Date.now(),
+          arrayBuffer:function(){
+            return Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset+bytes.byteLength));
+          }
+        };
+      });
+    }
+    function createWritable(){
+      var parts=[], pending=Promise.resolve();
+      return Promise.resolve({
+        write:function(data){
+          if(data&&typeof data==='object'&&data.type==='write') data=data.data;
+          if(data instanceof Blob){
+            pending=pending.then(function(){ return data.arrayBuffer().then(function(ab){ parts.push(new Uint8Array(ab)); }); });
+          } else if(data instanceof ArrayBuffer){
+            parts.push(new Uint8Array(data));
+          } else if(ArrayBuffer.isView(data)){
+            parts.push(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+          } else if(typeof data==='string'){
+            parts.push(new TextEncoder().encode(data));
+          }
+          return pending;
+        },
+        close:function(){
+          return pending.then(function(){
+            var total=0, i, o=0;
+            for(i=0;i<parts.length;i++) total+=parts[i].length;
+            var out=new Uint8Array(total);
+            for(i=0;i<parts.length;i++){ out.set(parts[i],o); o+=parts[i].length; }
+            return op('write',{id:hid, b64:bytesToB64(out)});
+          });
+        },
+        truncate:function(){ parts=[]; return Promise.resolve(); }
+      });
+    }
+    return {
+      kind:'file',
+      id:hid,
+      name:name,
+      getFile:getFile,
+      createWritable:createWritable,
+      isSameEntry:function(other){ return Promise.resolve(!!other&&other.name===name); }
+    };
+  }
   window.showOpenFilePicker=function(/* opts */){
-    return op('open',{}).then(function(meta){
-      var hid=meta.id, name=meta.name;
-      function getFile(){
-        return op('read',{id:hid}).then(function(f){
-          var bytes=b64ToBytes(f.b64);
-          return {
-            name:f.name||name,
-            lastModified:Date.now(),
-            arrayBuffer:function(){
-              return Promise.resolve(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset+bytes.byteLength));
-            }
-          };
-        });
-      }
-      function createWritable(){
-        var parts=[], pending=Promise.resolve();
-        return Promise.resolve({
-          write:function(data){
-            if(data&&typeof data==='object'&&data.type==='write') data=data.data;
-            if(data instanceof Blob){
-              pending=pending.then(function(){ return data.arrayBuffer().then(function(ab){ parts.push(new Uint8Array(ab)); }); });
-            } else if(data instanceof ArrayBuffer){
-              parts.push(new Uint8Array(data));
-            } else if(ArrayBuffer.isView(data)){
-              parts.push(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
-            } else if(typeof data==='string'){
-              parts.push(new TextEncoder().encode(data));
-            }
-            return pending;
-          },
-          close:function(){
-            return pending.then(function(){
-              var total=0, i, o=0;
-              for(i=0;i<parts.length;i++) total+=parts[i].length;
-              var out=new Uint8Array(total);
-              for(i=0;i<parts.length;i++){ out.set(parts[i],o); o+=parts[i].length; }
-              return op('write',{id:hid, b64:bytesToB64(out)});
-            });
-          },
-          truncate:function(){ parts=[]; return Promise.resolve(); }
-        });
-      }
-      var handle={
-        kind:'file',
-        name:name,
-        getFile:getFile,
-        createWritable:createWritable,
-        isSameEntry:function(other){ return Promise.resolve(!!other&&other.name===name); }
-      };
-      return [handle];
-    });
+    return op('open',{}).then(function(meta){ return [shrMakeHandle(meta.id, meta.name)]; });
   };
+  /* the page may be rebuilt while Android shows its picker: the file itself is
+     still open in the app, so the page can ask for the same handle back by the
+     id it remembered instead of sending him to choose the workbook again */
+  window.__shrHandleById=function(id,name){ return shrMakeHandle(id,name); };
 
   /* ---- share-sheet intake: photos shared into the app ----
      The photos are held in a queue until the bag page can actually take them.
