@@ -912,7 +912,7 @@ label.btn {
 .dr-page input{width:100%;min-width:0}.dr-page input[type=checkbox]{width:auto}
 .dr-page button.p{width:100%;margin-top:10px;min-height:42px}
 .dr-page small{white-space:pre-wrap;color:var(--ok);overflow-wrap:anywhere}
-.dr-page{max-height:none!important;overflow:visible!important;border:0!important}</style>
+.dr-page{max-height:none!important;overflow:visible!important;border:0!important}.dr-page .xl button.p{width:auto;padding-left:18px;padding-right:18px}</style>
 <nav><div class="brand"><span>🧼</span><span>Soap Bar Daily Log</span></div><div class="tabsrow"><a href="./#sh1" class="tab">A</a><a href="./#sh2" class="tab">B</a><a href="./#sh3" class="tab">C</a><a href="./#set" class="tab">Bag</a><a href="daily.html" class="tab on">Daily Reports</a></div></nav>
 <div class="dr-page"><section class="card2"><h3>Daily Reports – Shift A</h3><div class="grid"><label>Report date<input type="date" id="today"></label><label>Production date<input type="date" id="prev"></label></div></section>
 <div id="lines"></div>
@@ -921,11 +921,12 @@ label.btn {
 <script>if(window.ShrBridge)document.write('<scr'+'ipt src="android-bridge.js"><\/scr'+'ipt>');</script><script src="vendor/jszip.min.js"></script><script>
 const $=i=>document.getElementById(i),CFG={L1:{t:'L3',r:[6.8,7.8],brand:'',gm:'110',def:''},L2:{t:'L3',r:[6.8,7.8],brand:'Savannah Classic',gm:'110',def:'Cracking, Fringe, Shavings on Tablet'},L3:{t:'J9',r:[3.8,4.4],brand:'Royal Lather',gm:'110',def:'Cracking, Off cutting, Tablet joints'}};
 for(const k in CFG){const c=CFG[k];$('lines').insertAdjacentHTML('beforeend',`<section class="card2"><h3>Line ${k[1]}</h3><div class="grid">
-<button class="p" id="p-${k}" type="button" style="margin:0 0 6px">📂 Choose the Excel file (writes into it)</button>
-<label class="full">or upload a copy<input type="file" id="f-${k}" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"><small id="s-${k}"></small></label>
-<label class="full">QDI (${c.r.join(' – ')})<input id="q-${k}" type="number" step="0.1" inputmode="decimal"></label></div>
-<button class="p" id="x-${k}">Write into Excel</button>
-<button class="p" id="c-${k}" type="button" style="background:transparent;color:var(--acc);border:1px solid var(--line)">⬇️ Download a copy instead</button>
+<label class="full">QDI (${c.r.join(' – ')})<input id="q-${k}" type="number" step="0.1" inputmode="decimal"></label>
+<div class="xl" style="grid-column:1/-1;display:flex;flex-direction:column;align-items:flex-start"><button class="p" id="o-${k}" type="button">📥 Open my file &amp; write into it</button>
+<button class="p" id="p-${k}" type="button" style="background:transparent;color:var(--acc);border:1px solid var(--acc)">📂 Open my Excel file</button>
+<button class="p" id="x-${k}" type="button" style="background:transparent;color:var(--acc);border:1px solid var(--acc)">✍️ Write into the file</button><small id="s-${k}"></small></div>
+<input type="file" id="f-${k}" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" hidden>
+</div>
 <div class="grid" style="margin-top:10px"><label class="full chk"><input type="checkbox" id="on-${k}" ${k=='L1'?'':'checked'}> Include in morning meeting</label>
 <label>Brand<input id="b-${k}" value="${c.brand}"></label><label>Weight (gm)<input id="g-${k}" value="${c.gm}"></label><label class="full">Batch No<input id="n-${k}" inputmode="numeric"></label><label class="full">Defects<input id="d-${k}" value="${c.def}"></label></div></section>`)}
 // storage
@@ -1018,23 +1019,25 @@ function solve(m,target,goal){
    if(!ok)break}}
  return{v:now(),changed}}
 
-async function excel(k,forceDownload){
+async function excel(k,pick){
  const C=CFG[k],out=t=>{$('s-'+k).textContent=t};
  let stage='starting';
  const step=(m)=>{stage=m;out('… '+m)};
  try{
   const goal=parseFloat($('q-'+k).value);if(!goal)return alert('Enter the QDI value');
   if((goal<C.r[0]||goal>C.r[1])&&!confirm('Value is out of range. Continue?'))return;
-  let h=null;
-  if(!forceDownload&&typeof window.showOpenFilePicker==='function'){
+  const canPick=typeof window.showOpenFilePicker==='function';
+  let h=pick||!canPick?null:await getHandle(k);
+  if(canPick&&!h){
    step('choose the Excel file');
    try{const p=await window.showOpenFilePicker({types:[{description:'Excel workbook',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}],multiple:false});h=Array.isArray(p)?p[0]:p}
    catch(e){if(e&&e.name==='AbortError')return out('Cancelled — nothing was written');h=null}
-   if(h){try{await h.requestPermission?.({mode:'readwrite'})}catch(e){}}
+   if(h)await rememberHandle(k,h);
   }
+  if(h){try{await h.requestPermission?.({mode:'readwrite'})}catch(e){}}
   step('reading the Excel file');
   let file=null;
-  if(h){try{const f=await h.getFile();file={name:f.name||h.name||'workbook.xlsx',data:await f.arrayBuffer()}}catch(e){file=null}}
+  if(h){try{const f=await h.getFile();file={name:f.name||h.name||'workbook.xlsx',data:await f.arrayBuffer()}}catch(e){return out('⚠ The file is no longer connected — press "Open my Excel file" again')}}
   if(!file)file=await get(k);
   if(!file)return alert('Choose the Excel file first');
   const [y,mo,d]=$('today').value.split('-'),[py,pm,pd]=$('prev').value.split('-');
@@ -1048,8 +1051,9 @@ async function excel(k,forceDownload){
    const dated=[...sheets].reverse().find(x=>/\d{1,2}\s*[\/.\-_lL]\s*\d{1,2}\s*[\/.\-_lL]\s*\d{4}/.test(x.getAttribute('name')||''));
    last=dated||sheets.at(-1);
    const nm0=last.getAttribute('name').replace(/\s+/g,' ').trim();
-   name=nm0.replace(/\d{1,2}\s*([\/.\-_lL])\s*\d{1,2}\s*[\/.\-_lL]\s*\d{4}/,(a,sep)=>[d,mo,y].join(sep));
-   if(name===nm0)throw Error('the template sheet "'+nm0+'" has no date in its name, so the copy cannot be named for '+d+'/'+mo+'/'+y);
+   const DATE_IN_NAME=/\d{1,2}\s*([\/.\-_lL])\s*\d{1,2}\s*[\/.\-_lL]\s*\d{4}/;
+   if(!DATE_IN_NAME.test(nm0))throw Error('the template sheet "'+nm0+'" has no date in its name, so the copy cannot be named for '+d+'/'+mo+'/'+y);
+   name=nm0.replace(DATE_IN_NAME,(a,sep)=>[d,mo,y].join(sep));
    step('template sheet: '+nm0+' → '+name);
    if(!sheets.some(x=>x.getAttribute('name').replace(/\s/g,'').toLowerCase()==name.replace(/\s/g,'').toLowerCase()))break;
    const p=await get(k+'prev');if(!p||p===file)throw Error('the sheet "'+name+'" already exists in this file');
@@ -1129,7 +1133,7 @@ async function word(){
  const month=new Date(y,mo-1,d).toLocaleString('en',{month:'short'});
  ps.forEach(p=>{span(p,/(\d{1,2}, [A-Za-z]{3}, \d{4})/,`${+d}, ${month}, ${y}`);span(p,/(Ali Essam)/,$('qe').value);span(p,/(M\. Saleh)/,$('pe').value)});
  z.file('word/document.xml',str(doc));save(await z.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),`Quality daily Soap Meeting ${d}-${mo}-${y}.docx`)}
-const run=fn=>()=>fn().catch(e=>alert(e.message));for(const k in CFG){$('x-'+k).onclick=run(()=>excel(k));$('c-'+k).onclick=run(()=>excel(k,true))}$('word').onclick=run(word);
+const run=fn=>()=>fn().catch(e=>alert(e.message));for(const k in CFG){$('o-'+k).onclick=run(()=>excel(k,true));$('x-'+k).onclick=run(()=>excel(k))}$('word').onclick=run(word);
 
 const fields=()=>[...document.querySelectorAll('.dr-page input:not([type=file]):not([type=date])')];
 const saveAll=()=>{try{fields().forEach(e=>localStorage.setItem('dr-'+e.id,JSON.stringify(e.type=='checkbox'?e.checked:e.value)));return true}catch{return false}};
