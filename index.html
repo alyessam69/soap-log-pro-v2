@@ -86,14 +86,11 @@ nav .brand {
   .lodhd { font-size: 12px; color: #234; margin: 6px 0 4px; }
   .lodok { font-size: 12px; color: #0b6b3a; margin-top: 6px; font-weight: 600; }
   .lodno { font-size: 12px; color: #a11; margin-top: 6px; font-weight: 600; }
-  .lodcap { font-size: 11.5px; font-weight: 700; color: #1b4a44; margin: 8px 0 3px; }
-  .lodgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .lodgrid label { display: flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 600; color: #345; }
-  .lodgrid input { flex: 1 1 auto; min-width: 0; width: 100%; padding: 7px 8px; font-size: 14px; border: 1px solid #cfe0dc; border-radius: 8px; }
-  .lodrow { border: 1px solid #cfe0dc; border-radius: 8px; padding: 5px 7px; margin: 5px 0; font-size: 11.5px; line-height: 1.45; color: #234; background: #f7fbfa; }
-  .lodrow b { color: #1b4a44; }
-  .lodrow .rd { color: #567; }
-  .lodna { border-color: #e6c9c9; background: #fdf6f6; }
+  .lodrowcap { font-size: 11px; font-weight: 700; color: #1b4a44; margin: 8px 0 2px; }
+  .lod4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .lod4 label { display: flex; flex-direction: column; font-size: 10px; font-weight: 600; color: #456; min-width: 0; }
+  .lod4 input { width: 100%; min-width: 0; box-sizing: border-box; padding: 6px 3px; font-size: 13px; text-align: center; border: 1px solid #cfe0dc; border-radius: 7px; }
+  .lodmsg { font-size: 12px; line-height: 1.4; }
   table.lodtbl { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11.5px; margin: 4px 0; }
   table.lodtbl th, table.lodtbl td { border: 1px solid #cfe0dc; padding: 3px 5px; text-align: left; vertical-align: top; }
   table.lodtbl th { background: #eef6f4; font-weight: 700; color: #1b4a44; }
@@ -971,7 +968,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test72</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test73</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -1133,22 +1130,26 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     <div class="msg" id="lodShift"></div>
     <button class="p" id="lodOpen" type="button" onclick="return window.__lodRead && window.__lodRead(event)">📂 Open the analysis workbook (read only)</button>
     <div class="msg" id="lodRead"></div>
-    <div class="lodcap">Moisture Device — type the numbers</div>
-    <div class="lodgrid">
-      <label>Plodder<input id="lodDp" type="text" inputmode="decimal" placeholder="15"></label>
-      <label>Line 1<input id="lodD1" type="text" inputmode="decimal" placeholder=""></label>
-      <label>Line 2<input id="lodD2" type="text" inputmode="decimal" placeholder=""></label>
-      <label>Line 3<input id="lodD3" type="text" inputmode="decimal" placeholder=""></label>
+    <div class="lodrowcap">Minus tolerance</div>
+    <div class="lod4">
+      <label>Plodder<input id="lodTp" type="text" inputmode="decimal" placeholder="0.1"></label>
+      <label>Line 1<input id="lodT1" type="text" inputmode="decimal" placeholder="0.1"></label>
+      <label>Line 2<input id="lodT2" type="text" inputmode="decimal" placeholder="0.1"></label>
+      <label>Line 3<input id="lodT3" type="text" inputmode="decimal" placeholder="0.1"></label>
     </div>
-    <div class="lodcap">LOD% Oven — device − tolerance, change any number by hand</div>
-    <div class="lodgrid">
-      <label>Plodder<input id="lodOp" type="text" inputmode="decimal" placeholder=""></label>
-      <label>Line 1<input id="lodO1" type="text" inputmode="decimal" placeholder=""></label>
-      <label>Line 2<input id="lodO2" type="text" inputmode="decimal" placeholder=""></label>
-      <label>Line 3<input id="lodO3" type="text" inputmode="decimal" placeholder=""></label>
+    <div class="lodrowcap">Moisture Device</div>
+    <div class="lod4">
+      <label><input id="lodDp" type="text" inputmode="decimal" placeholder=""></label>
+      <label><input id="lodD1" type="text" inputmode="decimal" placeholder=""></label>
+      <label><input id="lodD2" type="text" inputmode="decimal" placeholder=""></label>
+      <label><input id="lodD3" type="text" inputmode="decimal" placeholder=""></label>
     </div>
-    <div class="setRow">
-      <label>Minus tolerance <input id="lodT" type="text" inputmode="decimal" placeholder="0.1"></label>
+    <div class="lodrowcap">LOD% Oven</div>
+    <div class="lod4">
+      <label><input id="lodOp" type="text" inputmode="decimal" placeholder=""></label>
+      <label><input id="lodO1" type="text" inputmode="decimal" placeholder=""></label>
+      <label><input id="lodO2" type="text" inputmode="decimal" placeholder=""></label>
+      <label><input id="lodO3" type="text" inputmode="decimal" placeholder=""></label>
     </div>
     <button class="p" id="lodWrite" type="button" onclick="return window.__lodWrite && window.__lodWrite(event)">✍️ Write into the LOD workbook</button>
     <div class="msg" id="lodStatus"></div>
@@ -8383,17 +8384,23 @@ async function xlWrite(s) {
     return handle.getFile();
   }
 
-  /* device − tolerance fills the oven boxes; he can still change any of them,
-     and changing a device or the tolerance recomputes them again */
+  /* each item has its own tolerance: oven = its device number − its tolerance */
+  var PAIRS = [['lodDp', 'lodOp', 'lodTp'], ['lodD1', 'lodO1', 'lodT1'], ['lodD2', 'lodO2', 'lodT2'], ['lodD3', 'lodO3', 'lodT3']];
+  function valOf(id) {
+    var el = $(id);
+    if (LODV[id] !== undefined && LODV[id] !== '') return LODV[id];
+    if (el && el.value) return el.value;
+    return sRead('lod_' + id, '');
+  }
+  function numOf(id) { return num(valOf(id)); }
+  function tolOf(id) { var v = numOf(id); return isFinite(v) ? v : 0.1; }
   function recalcOven() {
-    var tol = num(($('lodT') || {}).value); if (!isFinite(tol)) tol = 0.1;
-    [['lodDp', 'lodOp'], ['lodD1', 'lodO1'], ['lodD2', 'lodO2'], ['lodD3', 'lodO3']].forEach(function (pair) {
-      var src = $(pair[0]), out = $(pair[1]);
-      if (!src || !out) return;
+    PAIRS.forEach(function (trio) {
+      var out = $(trio[1]); if (!out) return;
       if (out.__manual) return;
-      var d = num(src.value);
-      out.value = isFinite(d) ? String(Math.round((d - tol) * 100) / 100) : '';
-      if (out.value) { LODV[pair[1]] = out.value; LODN[pair[1]] = out; }
+      var d = numOf(trio[0]);
+      out.value = isFinite(d) ? String(Math.round((d - tolOf(trio[2])) * 100) / 100) : '';
+      if (out.value) { LODV[trio[1]] = out.value; LODN[trio[1]] = out; }
     });
   }
   window.__lodRecalc = recalcOven;
@@ -8409,7 +8416,7 @@ async function xlWrite(s) {
     LODN[el.id] = el;
     try { sWrite('lod_' + el.id, el.value); } catch (e) { }
     if (/^lodO/.test(el.id)) el.__manual = true;
-    if (/^lodD/.test(el.id) || el.id === 'lodT') {
+    if (/^lodD/.test(el.id) || /^lodT/.test(el.id)) {
       ['lodOp', 'lodO1', 'lodO2', 'lodO3'].forEach(function (o) { var e2 = $(o); if (e2) e2.__manual = false; });
       recalcOven();
     }
@@ -8427,7 +8434,7 @@ async function xlWrite(s) {
   });
   /* take the numbers straight off the screen at the moment he presses the button */
   function snapshot() {
-    ['lodDp', 'lodD1', 'lodD2', 'lodD3', 'lodOp', 'lodO1', 'lodO2', 'lodO3', 'lodT'].forEach(function (id) {
+    ['lodTp', 'lodT1', 'lodT2', 'lodT3', 'lodDp', 'lodD1', 'lodD2', 'lodD3', 'lodOp', 'lodO1', 'lodO2', 'lodO3'].forEach(function (id) {
       var el = $(id);
       if (el) { LODV[id] = el.value; LODN[id] = el; }
     });
@@ -8455,7 +8462,7 @@ async function xlWrite(s) {
     var ExcelJS = await xlEngine();
     var wb = await new ExcelJS.Workbook().xlsx.load(await f.arrayBuffer());
     var p = prevShift();
-    var out = {}, cards = [];
+    var out = {}, brief = [];
     function valsFor(ws) {
       var vals = [];
       ws.eachRow({ includeEmpty: false }, function (row, rn) {
@@ -8479,42 +8486,28 @@ async function xlWrite(s) {
     }
     for (var n = 1; n <= 3; n++) {
       var cands = (wb.worksheets || []).filter(function (w) { return new RegExp('^\\s*line\\s*' + n + '\\b', 'i').test(w.name); });
-      var looked = cands.map(function (w) { return w.name; }).join(' · ');
-      if (!cands.length) {
-        out['l' + n] = null;
-        cards.push('<div class="lodrow lodna"><b>Line ' + n + '</b> · N/A — this workbook has no sheet named Line ' + n + '</div>');
-        continue;
-      }
-      /* the sheet that actually holds this shift wins; a sheet with more history
-         breaks a tie, so an alternate sheet never answers for the live one */
+      if (!cands.length) { out['l' + n] = null; brief.push('L' + n + ' N/A'); continue; }
+      /* the sheet that actually holds this shift wins */
       var best = null;
       cands.forEach(function (w) {
         var v = valsFor(w), tot = totalRows(w);
         if (!best || v.length > best.vals.length || (v.length === best.vals.length && tot > best.total)) best = { ws: w, vals: v, total: tot };
       });
-      if (!best.vals.length) {
-        out['l' + n] = null;
-        cards.push('<div class="lodrow lodna"><b>Line ' + n + '</b> · N/A — no row of shift ' + p.shift + ' dated ' + fmtDate(p.date) +
-                   '<div class="rd">looked in: ' + esc(looked) + '</div></div>');
-        continue;
-      }
+      if (!best.vals.length) { out['l' + n] = null; brief.push('L' + n + ' N/A'); continue; }
       var avg = best.vals.reduce(function (a, b) { return a + b; }, 0) / best.vals.length;
       out['l' + n] = Math.round(avg * 100) / 100;
-      cards.push('<div class="lodrow"><b>Line ' + n + '</b> · ' + esc(best.ws.name) + ' · ' + best.vals.length + ' row' + (best.vals.length > 1 ? 's' : '') +
-                 ' · avg <b>' + out['l' + n].toFixed(2) + '</b>' +
-                 '<div class="rd">readings: ' + best.vals.map(function (v) { return String(Math.round(v * 100) / 100); }).join(', ') + '</div></div>');
+      brief.push('L' + n + ' ' + out['l' + n].toFixed(2));
     }
     AVG = out;
     AVGFILE = f.name || '';
-    html('lodRead', '<div class="lodhd">Read from <b>' + esc(AVGFILE || 'the workbook') + '</b> · shift <b>' + p.shift + '</b> · ' + fmtDate(p.date) + '</div>' + cards.join(''));
-    /* the moisture device numbers are the averages he just read: put them in the
-       four device boxes so he only fixes what is different on the line */
+    /* the averages go into the device boxes; he can overwrite any of them */
     [['lodD1', out.l1], ['lodD2', out.l2], ['lodD3', out.l3]].forEach(function (pair) {
       var el = $(pair[0]); if (!el) return;
       el.value = (pair[1] === null || pair[1] === undefined) ? '' : String(pair[1]);
       LODV[pair[0]] = el.value; LODN[pair[0]] = el;
     });
     recalcOven();
+    say('lodRead', 'Read · shift ' + p.shift + ' ' + fmtDate(p.date) + ' · ' + brief.join(' · '));
   }
 
   /* ---------- 2. write the LOD workbook in place ---------- */
@@ -8522,18 +8515,12 @@ async function xlWrite(s) {
   async function writeLod() {
     var p = prevShift();
     if (!AVG) { say('lodStatus', 'Open the analysis workbook first — the moisture numbers come from it.', true); return; }
-    var tolEl = $('lodT'), tolRaw = tolEl && tolEl.value ? tolEl.value : sRead('lod_lodT', '');
-    var tol = num(tolRaw);
-    if (!isFinite(tol)) tol = 0.1;
-    var tp = tol;
+    var tol = tolOf('lodTp'), tp = tol;
     /* read what is in the box, and if the page has rebuilt the box since he typed,
        fall back to the last value he entered (saved on every keystroke) */
-    var fv = function (id) {
-      var el = $(id), v = (LODV[id] !== undefined && LODV[id] !== '') ? LODV[id] : ((el && el.value) || sRead('lod_' + id, ''));
-      return num(v);
-    };
-    var dv = { p: fv('lodDp'), 1: fv('lodD1'), 2: fv('lodD2'), 3: fv('lodD3') };
-    var ov = { p: fv('lodOp'), 1: fv('lodO1'), 2: fv('lodO2'), 3: fv('lodO3') };
+    var dv = { p: numOf('lodDp'), 1: numOf('lodD1'), 2: numOf('lodD2'), 3: numOf('lodD3') };
+    var ov = { p: numOf('lodOp'), 1: numOf('lodO1'), 2: numOf('lodO2'), 3: numOf('lodO3') };
+    var tolOfItem = { p: tolOf('lodTp'), 1: tolOf('lodT1'), 2: tolOf('lodT2'), 3: tolOf('lodT3') };
     if (!isFinite(dv.p)) { say('lodStatus', 'Type the plodder moisture (Moisture Device) first.', true); return; }
     say('lodStatus', 'Choose the LOD workbook…');
     var h;
@@ -8602,10 +8589,10 @@ async function xlWrite(s) {
       var d = lineDev(i);
       if (d === 'N/A') return 'N/A';
       if (isFinite(ov[i])) return Math.round(ov[i] * 100) / 100;
-      return Math.round((d - tol) * 100) / 100;
+      return Math.round((d - tolOfItem[i]) * 100) / 100;
     };
     var plodDev = Math.round(dv.p * 100) / 100;
-    var plodOven = isFinite(ov.p) ? Math.round(ov.p * 100) / 100 : Math.round((plodDev - tol) * 100) / 100;
+    var plodOven = isFinite(ov.p) ? Math.round(ov.p * 100) / 100 : Math.round((plodDev - tolOfItem.p) * 100) / 100;
     var vals = { 10: plodDev, 4: plodOven,
                  11: lineDev(1), 5: lineOven(1),
                  12: lineDev(2), 6: lineOven(2),
@@ -8619,21 +8606,13 @@ async function xlWrite(s) {
       already.push(ws.getCell(row, +c).address + '=' + cur);
       if (String(cur) !== String(vals[c])) same = false;
     });
-    var hd = '<div class="lodhd">' + esc(ws.name) + ' · shift <b>' + p.shift + '</b> · ' + fmtDate(p.date) + ' · row <b>' + row + '</b> · tolerance ' + tp + '</div>';
+    var where = ws.name + ' · shift ' + p.shift + ' ' + fmtDate(p.date) + ' · row ' + row;
     if (already.length && !same) {
-      var rowsEx = CELLS.map(function (c) {
-        var v = ws.getCell(row, c[0]).value;
-        var cur = (v && typeof v === 'object' && v.result !== undefined) ? v.result : v;
-        return [ws.getCell(row, c[0]).address, c[1], (cur === null || cur === undefined || cur === '') ? 'empty' : String(cur), String(vals[c[0]])];
-      });
-      html('lodStatus', hd + tbl(['Cell', 'What', 'Already in the row', 'This shift would be'], rowsEx) +
-        '<div class="lodno">Nothing was written — the row already holds other numbers.</div>', true);
+      say('lodStatus', '⚠ Not written · ' + where + ' already holds other numbers (' + already.join(', ') + ').', true);
       return;
     }
     if (already.length && same) {
-      var rowsSame = CELLS.map(function (c) { return [ws.getCell(row, c[0]).address, c[1], String(vals[c[0]]), 'already there']; });
-      html('lodStatus', hd + tbl(['Cell', 'What', 'Value', 'State'], rowsSame) +
-        '<div class="lodhd">Row ' + row + ' already holds exactly these numbers — nothing to change.</div>');
+      say('lodStatus', 'Row ' + row + ' already holds these numbers — nothing to change.');
       return;
     }
     window.__xlpatch.begin();
@@ -8647,16 +8626,14 @@ async function xlWrite(s) {
     var cnt = Object.keys(bySheet).reduce(function (n, k) { return n + bySheet[k].writes.length; }, 0);
     if (!cnt) { say('lodStatus', '⚠ Nothing could be placed in this workbook.', true); return; }
     var out = await window.__xlpatch.write(original, bySheet);
-    var rowsPlan = CELLS.map(function (c) { return [ws.getCell(row, c[0]).address, c[1], String(vals[c[0]]), '…']; });
-    html('lodStatus', hd + tbl(['Cell', 'What', 'Value', 'Read back'], rowsPlan) +
-      '<div class="lodhd">Writing into ' + esc(h.name || 'the workbook') + '…</div>');
+    say('lodStatus', 'Writing into ' + (h.name || 'the workbook') + '…');
     var wrote = false, why = '', backGot = null;
     if (!h.createWritable) {
       var a = document.createElement('a');
       a.href = URL.createObjectURL(out.blob); a.download = (h.name || 'LOD.xlsx');
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 8000);
-      say('lodStatus', '⬇️ This browser cannot write into the file, so the updated copy was saved: replace your workbook with it.', true);
+      say('lodStatus', '⬇️ Saved a copy — this browser cannot write into the file itself.', true);
       return;
     }
     try {
@@ -8674,19 +8651,8 @@ async function xlWrite(s) {
       });
       if (bad.length) why = bad.join(' · '); else wrote = true;
     } catch (e) { why = e.message || String(e); }
-    var rowsBack = CELLS.map(function (c) {
-      var got = '—';
-      if (typeof backGot === 'object' && backGot && Object.prototype.hasOwnProperty.call(backGot, c[0])) got = String(backGot[c[0]]);
-      return [ws.getCell(row, c[0]).address, c[1], String(vals[c[0]]), got];
-    });
-    if (wrote) {
-      html('lodStatus', hd + tbl(['Cell', 'What', 'Value written', 'Read back'], rowsBack) +
-        '<div class="lodok">✓ Written into ' + esc(h.name || 'the workbook') + ' and read back: all ' + CELLS.length + ' cells match.</div>');
-    } else {
-      html('lodStatus', hd + tbl(['Cell', 'What', 'Value written', 'Read back'], rowsBack) +
-        '<div class="lodno">⚠ Step: ' + (backGot ? 'read-back of the saved file' : 'saving the file') + ' — ' +
-        (why ? esc(why) : 'the file did not keep the change') + '. Nothing was saved.</div>', true);
-    }
+    if (wrote) say('lodStatus', '✓ Written · ' + where + ' — read back from the saved file.');
+    else say('lodStatus', '⚠ Not written · step: ' + (backGot ? 'read-back of the saved file' : 'saving the file') + (why ? ' · ' + why : '') + '.', true);
   }
 
   window.__lodRead = function (ev) {
@@ -8705,9 +8671,10 @@ async function xlWrite(s) {
     if (!$('lodSec')) return;
     $('lodOpen').onclick = window.__lodRead;
     $('lodWrite').onclick = window.__lodWrite;
-    ['lodT', 'lodDp', 'lodD1', 'lodD2', 'lodD3', 'lodOp', 'lodO1', 'lodO2', 'lodO3'].forEach(function (id) {
+    ['lodTp', 'lodT1', 'lodT2', 'lodT3', 'lodDp', 'lodD1', 'lodD2', 'lodD3', 'lodOp', 'lodO1', 'lodO2', 'lodO3'].forEach(function (id) {
       var el = $(id); if (!el) return;
       var saved = sRead('lod_' + id, '');
+      if ((saved === '' || saved === null) && /^lodT/.test(id)) saved = '0.1';
       if (saved !== '' && saved !== null) { el.value = saved; LODV[id] = saved; }
       /* the listeners live on the document, not on the node: the app may rebuild
          this section, and a rebuilt box must still fill the oven numbers */
