@@ -968,7 +968,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test75</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test76</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -3601,7 +3601,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var re = new RegExp('<c r="' + ref + '"([^>]*)>([\\s\\S]*?)</c>');
       xml = xml.replace(re, function (m, attrs, inner) {
         attrs = attrs.replace(/\s*t="[^"]*"/g, '');
-        var f = (inner.match(/<f[\\s\\S]*?(?:\/>|>[\\s\\S]*?<\/f)>/) || [''])[0];
+        var f = (inner.match(/<f[^>]*\/>|<f[^>]*>[\s\S]*?<\/f>/) || [''])[0];
         if (!f) return m;                        /* not a formula cell: leave it alone */
         return '<c r="' + ref + '"' + attrs + '>' + f + '<v>' + Number(v) + '</v></c>';
       });
@@ -8691,8 +8691,10 @@ async function xlWrite(s) {
         aves.push(ave);
       }
     });
-    if (aves.length) {
-      var daily = aves.reduce(function (a, b) { return a + b; }, 0) / aves.length;
+    /* Daily Ave is AVERAGE over the block's three rows: only refresh its cached
+       value when all three really have a number, or the formula would disagree */
+    if (blockRows.length === 3 && blockRows.every(function (rr) { return cached['H' + rr] !== undefined; })) {
+      var daily = blockRows.reduce(function (a, rr) { return a + cached['H' + rr]; }, 0) / 3;
       blockRows.forEach(function (rr) { cached['I' + rr] = daily; });
     }
     Object.keys(bySheet).forEach(function (nm) { bySheet[nm].cached = cached; });
