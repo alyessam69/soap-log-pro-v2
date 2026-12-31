@@ -968,7 +968,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test78</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test79</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -8941,15 +8941,18 @@ async function xlWrite(s) {
     out.forEach(function (row) {
       if (isFinite(Number(row.oven[4]))) { row.oven[4] = String(Math.round(Number(row.oven[4]) * 100) / 100); return; }
       var vals = [row.oven[1], row.oven[2], row.oven[3]].map(Number).filter(function (v) { return isFinite(v); });
-      row.oven[4] = vals.length ? String(Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length * 100) / 100) : '#DIV/0!';
+      /* a row with nothing in it has no average to show: N/A, not #DIV/0! */
+      row.oven[4] = vals.length ? String(Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length * 100) / 100) : 'N/A';
     });
-    /* Daily Ave: the sheet's own value, exactly — a partial block really is #DIV/0! */
-    var allNum = out.every(function (r) { return isFinite(Number(r.oven[4])); });
-    var daily = null;
-    out.forEach(function (r) { if (isFinite(Number(r.oven[5]))) daily = String(Math.round(Number(r.oven[5]) * 100) / 100); });
-    if (daily === null) {
-      daily = allNum ? String(Math.round(out.reduce(function (a, r) { return a + Number(r.oven[4]); }, 0) / 3 * 100) / 100) : '#DIV/0!';
-    }
+    /* Daily Ave in the picture: worked out over the shifts that have a number, so a
+       day with one or two shifts missing still shows a figure (Aly, 2027-01-01).
+       Only a block with nothing in it at all reads N/A. The sheet's own column I is
+       not touched — this is the picture only. */
+    var aves = out.map(function (r) { return Number(r.oven[4]); })
+                  .filter(function (v) { return isFinite(v); });
+    var daily = aves.length
+      ? String(Math.round(aves.reduce(function (a, b) { return a + b; }, 0) / aves.length * 100) / 100)
+      : 'N/A';
     out.forEach(function (r) { r.oven[5] = daily; });
     return { dateLabel: fmtDate(p.date), shift: p.shift, rows: out };
   }
