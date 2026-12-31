@@ -968,7 +968,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test76</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test77</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -3608,6 +3608,23 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     });
     return xml;
   }
+  /* a cell we create must look like the row above it: copy its style index */
+  function bagCopyStyle(xml, map) {
+    Object.keys(map).forEach(function (to) {
+      var from = map[to];
+      var mFrom = new RegExp('<c r="' + from + '"([^>]*)>').exec(xml);
+      if (!mFrom) return;
+      var sFrom = (/\ss="(\d+)"/.exec(mFrom[1]) || [])[1];
+      if (sFrom === undefined) return;
+      var re = new RegExp('<c r="' + to + '"([^>]*)>');
+      xml = xml.replace(re, function (m, attrs) {
+        if (/\ss="\d+"/.test(attrs)) attrs = attrs.replace(/\ss="\d+"/, ' s="' + sFrom + '"');
+        else attrs = attrs + ' s="' + sFrom + '"';
+        return '<c r="' + to + '"' + attrs + '>';
+      });
+    });
+    return xml;
+  }
   async function bagWriteWorkbook(original, bySheet) {
     var list = await bagZipRead(original);
     var wbXml = await bagZipText(list, 'xl/workbook.xml');
@@ -3625,7 +3642,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       if (!xml) throw new Error('the sheet "' + sheetName + '" is not in this workbook');
       var styleMap = bagXlStyleMap(xml), slaves = bagXlMergeMasters(xml);
       var patched = bagPatchSheet(xml, plan.writes, styleMap, slaves, plan.tmplRow, { merges: plan.merges || [] });
-      var outXml = plan.cached ? bagSetCached(patched.xml, plan.cached) : patched.xml;
+      var outXml = patched.xml;
+      if (plan.styleFrom) outXml = bagCopyStyle(outXml, plan.styleFrom);
+      if (plan.cached) outXml = bagSetCached(outXml, plan.cached);
       replace[part] = new TextEncoder().encode(outXml);
       if (patched.skipped) notes.push(patched.skipped + ' cell(s) sat inside a merged range and were left alone');
     }
@@ -8365,6 +8384,19 @@ async function xlWrite(s) {
   function serialToDate(v) {
     if (v instanceof Date) return v;
     if (typeof v === 'number') return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+    /* his date column holds TEXT in dd/mm/yyyy, so a written date has to read back
+       the same way a serial does — otherwise a second press would not find the block
+       it wrote a minute ago and would open a duplicate block for the same day */
+    if (typeof v === 'string') {
+      var m = /^\s*(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\s*$/.exec(v);
+      if (m) {
+        var y = +m[3]; if (y < 100) y += 2000;
+        var dt = new Date(Date.UTC(y, +m[2] - 1, +m[1]));
+        if (dt.getUTCMonth() === +m[2] - 1 && dt.getUTCDate() === +m[1]) return dt;
+      }
+      var m2 = /^\s*(\d{4})-(\d{2})-(\d{2})/.exec(v);
+      if (m2) return new Date(Date.UTC(+m2[1], +m2[2] - 1, +m2[3]));
+    }
     return null;
   }
   function sameDay(a, b) { return a && b && a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth() && a.getUTCDate() === b.getUTCDate(); }
@@ -8446,6 +8478,12 @@ async function xlWrite(s) {
     var bin = atob(b64), u8 = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     var cv = await buildDayCanvas(u8.buffer);
+    return cv.toDataURL('image/png');
+  };
+  window.__lodShiftForTest = async function (b64) {
+    var bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    var cv = await buildShiftCanvas(u8.buffer);
     return cv.toDataURL('image/png');
   };
   window.__lodCanvasForTest = function () { var p = prevShift(); return lodCanvas(p, [cellText('lodOp'), cellText('lodO1'), cellText('lodO2'), cellText('lodO3')], [cellText('lodDp'), cellText('lodD1'), cellText('lodD2'), cellText('lodD3')]); };
@@ -8664,9 +8702,12 @@ async function xlWrite(s) {
       return;
     }
     window.__xlpatch.begin();
+    var styleFrom = {};
+    if (target.newBlock && lastDated) styleFrom['B' + target.blockFirst] = 'B' + lastDated;
     if (target.newBlock) {
+      /* his date column holds text in dd/mm/yyyy, so write the same text, not a serial */
       var bcell = ws.getCell(target.blockFirst, 2);
-      bcell.value = (Date.UTC(p.date.getUTCFullYear(), p.date.getUTCMonth(), p.date.getUTCDate()) - Date.UTC(1899, 11, 30)) / 86400000;
+      bcell.value = fmtDate(p.date);
       window.__xlpatch.touch(bcell);
     }
     Object.keys(vals).forEach(function (c) { var cell = ws.getCell(row, +c); cell.value = vals[c]; window.__xlpatch.touch(cell); });
@@ -8697,7 +8738,7 @@ async function xlWrite(s) {
       var daily = blockRows.reduce(function (a, rr) { return a + cached['H' + rr]; }, 0) / 3;
       blockRows.forEach(function (rr) { cached['I' + rr] = daily; });
     }
-    Object.keys(bySheet).forEach(function (nm) { bySheet[nm].cached = cached; });
+    Object.keys(bySheet).forEach(function (nm) { bySheet[nm].cached = cached; bySheet[nm].styleFrom = styleFrom; });
     var cnt = Object.keys(bySheet).reduce(function (n, k) { return n + bySheet[k].writes.length; }, 0);
     if (!cnt) { say('lodStatus', '⚠ Nothing could be placed in this workbook.', true); return; }
     var out = await window.__xlpatch.write(original, bySheet);
@@ -8766,61 +8807,114 @@ async function xlWrite(s) {
     var n = num(v);
     return isFinite(n) ? String(n) : String(v);
   }
-  /* the day table: the three shift rows of that date, straight out of the workbook */
-  function lodDayCanvas(dateLabel, rows) {
-    var cols = [105, 55, 150, 85, 85, 85, 80, 95, 150, 85, 85, 85];
-    var W = cols.reduce(function (a, c) { return a + c; }, 0), rh = 40;
+  /* ---------- the two share pictures: a faithful copy of his sheet ---------- */
+  var LODC = [100, 46, 168, 78, 78, 78, 82, 98, 168, 78, 78, 78];
+  var LODSUB = ['Saponification plodder', 'Line 1', 'Line 2', 'Line 3', 'Ave', 'Daily Ave',
+                'Saponification plodder', 'Line 1', 'Line 2', 'Line 3'];
+  function lodDrawBase(g, W, H) {
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W + 2, H + 2);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+  }
+  function lodCell(g, x, y, w, h, text, o) {
+    o = o || {};
+    if (o.fill) { g.fillStyle = o.fill; g.fillRect(x + 0.5, y + 0.5, w, h); }
+    g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w, h);
+    var t = String(text == null ? '' : text);
+    if (!t) return;
+    g.fillStyle = o.color || '#000';
+    var size = o.size || 15;
+    g.font = (o.bold ? 'bold ' : '') + size + 'px Calibri, "Segoe UI", Arial';
+    var tw = g.measureText(t).width;
+    if (tw > w - 10) {
+      size = size * (w - 10) / tw;
+      g.font = (o.bold ? 'bold ' : '') + size + 'px Calibri, "Segoe UI", Arial';
+    }
+    g.fillText(t, x + w / 2 + 0.5, y + h / 2 + 1);
+  }
+  /* the sheet's own table: title, the oven / Moisture Device group band, the two
+     header rows, then one row per shift with Date and Daily Ave merged down */
+  function lodSheetCanvas(title, dateLabel, rows, opts) {
+    opts = opts || {};
+    var W = LODC.reduce(function (a, c) { return a + c; }, 0);
+    var hTitle = 46, h1 = 32, h2 = 32, hd = 32;
+    var H = hTitle + h1 + h2 + hd * rows.length;
     var sc = 2, cv = document.createElement('canvas');
-    cv.width = (W + 2) * sc; cv.height = (rh * 6 + 2) * sc;
+    cv.width = (W + 2) * sc; cv.height = (H + 2) * sc;
     var g = cv.getContext('2d');
     g.scale(sc, sc);
-    g.fillStyle = '#fff'; g.fillRect(0, 0, W + 2, rh * 6 + 2);
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    function box(x, y, w, t, fill, bold, size) {
-      if (fill) { g.fillStyle = fill; g.fillRect(x + 0.5, y + 0.5, w, rh); }
-      g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w, rh);
-      g.fillStyle = '#000';
-      g.font = (bold ? 'bold ' : '') + (size || 16) + 'px Calibri, "Segoe UI", Arial';
-      var text = String(t == null ? '' : t), tw = g.measureText(text).width;
-      if (tw > w - 10) g.font = (bold ? 'bold ' : '') + ((size || 16) * (w - 10) / tw) + 'px Calibri, "Segoe UI", Arial';
-      g.fillText(text, x + w / 2 + 0.5, y + rh / 2 + 1);
+    lodDrawBase(g, W, H);
+    lodCell(g, 0, 0, W, hTitle, title, { bold: 1, size: 22 });
+    var y1 = hTitle, y2 = hTitle + h1, yd = hTitle + h1 + h2;
+    var xDate = 0, xShift = LODC[0], xOven = LODC[0] + LODC[1];
+    var wOven = LODC[2] + LODC[3] + LODC[4] + LODC[5] + LODC[6] + LODC[7];
+    var xDev = xOven + wOven, wDev = LODC[8] + LODC[9] + LODC[10] + LODC[11];
+    /* the two rows the group bands live in */
+    lodCell(g, xDate, y1, LODC[0], h1 + h2, 'Date', { bold: 1 });
+    lodCell(g, xShift, y1, LODC[1], h1 + h2, 'Shift', { bold: 1 });
+    lodCell(g, xOven, y1, wOven, h1, 'oven', { fill: '#cfe2f3', bold: 1 });
+    lodCell(g, xDev, y1, wDev, h1, 'Moisture Device', { fill: '#fbe5d6', bold: 1 });
+    var x = xOven;
+    for (var i = 2; i < 12; i++) {
+      var isDev = i >= 8;
+      lodCell(g, x, y2, LODC[i], h2, LODSUB[i - 2], { bold: 1, size: 14, fill: isDev ? '#fdf1ea' : '#eaf3fb' });
+      x += LODC[i];
     }
-    box(0, 0, W, 'LOD % Of Composite', '#d9d9d9', 1, 22);
-    var x = 0;
-    box(0, rh, cols[0], 'Date', '#f2f2f2', 1);
-    box(cols[0], rh, cols[1], 'Shift', '#f2f2f2', 1);
-    var ovenW = cols[2] + cols[3] + cols[4] + cols[5] + cols[6] + cols[7];
-    box(cols[0] + cols[1], rh, ovenW, 'oven', '#cfe2f3', 1);
-    var devW = cols[8] + cols[9] + cols[10] + cols[11];
-    box(cols[0] + cols[1] + ovenW, rh, devW, 'Moisture Device', '#fbe5d6', 1);
-    x = 0;
-    var hdr = ['', '', 'Saponification plodder', 'Line 1', 'Line 2', 'Line 3', 'Ave', 'Daily Ave', 'Saponification plodder', 'Line 1', 'Line 2', 'Line 3'];
-    hdr.forEach(function (t, i) { box(x, rh * 2, cols[i], t, '#fff', 1, 15); x += cols[i]; });
+    /* the data rows */
     rows.forEach(function (r, k) {
-      var y = rh * (3 + k);
-      x = 0;
-      box(x, y, cols[0], k === 0 ? dateLabel : '', '#fff'); x += cols[0];
-      box(x, y, cols[1], r.shift, '#fff', 1); x += cols[1];
-      r.oven.forEach(function (t, i) { box(x, y, cols[2 + i], t, '#dbe9f7', 1); x += cols[2 + i]; });
-      r.dev.forEach(function (t, i) { box(x, y, cols[8 + i], t, '#fdf1ea', 1); x += cols[8 + i]; });
+      var y = yd + k * hd;
+      var xa = xShift;
+      lodCell(g, xa, y, LODC[1], hd, r.shift, { bold: 1 });
+      var xv = xOven;
+      r.oven.forEach(function (t, j) {
+        var isAvg = (j === 4 || j === 5);
+        var txt = (isAvg && isFinite(Number(t))) ? Number(t).toFixed(2) : t;   /* the sheet shows Ave with 2 decimals */
+        lodCell(g, xv, y, LODC[2 + j], hd, txt, { fill: '#dbe9f7', bold: 1, color: isAvg ? '#c00000' : '#000' });
+        xv += LODC[2 + j];
+      });
+      var xd = xDev;
+      r.dev.forEach(function (t, j) {
+        lodCell(g, xd, y, LODC[8 + j], hd, t, { fill: '#fdf1ea', bold: 1 });
+        xd += LODC[8 + j];
+      });
     });
+    /* the merged cells: the date down the block, the Daily Ave down the block */
+    lodCell(g, xDate, yd, LODC[0], hd * rows.length, dateLabel, { bold: 1 });
+    if (rows.length > 1 && opts.mergeDaily) {
+      var xDaily = xOven + LODC[2] + LODC[3] + LODC[4] + LODC[5] + LODC[6];
+      var daily = rows[0].oven[5];
+      if (isFinite(Number(daily))) daily = Number(daily).toFixed(2);
+      lodCell(g, xDaily, yd, LODC[7], hd * rows.length, daily, { fill: '#dbe9f7', bold: 1, color: '#c00000' });
+    }
     return cv;
   }
   function lodNumOrText(v) {
     if (v === null || v === undefined || String(v).trim() === '') return 'N/A';
+    if (typeof v === 'object' && v.error) return String(v.error);
     if (typeof v === 'object' && v.result !== undefined) v = v.result;
+    if (typeof v === 'object' && v.error) return String(v.error);
     if (typeof v === 'number') return String(Math.round(v * 100) / 100);
     var n = num(v);
     return isFinite(n) ? String(Math.round(n * 100) / 100) : String(v);
   }
-  async function buildDayCanvas(bytes) {
+  async function lodBytesNow() {
+    if (LOD_BYTES) return LOD_BYTES;
+    say('lodNote', 'Choose the LOD workbook for the picture…');
+    var h;
+    try { h = await pickFile('LOD workbook'); } catch (e) { throw e; }
+    if (!h) return null;
+    var f = await fileOf(h);
+    var b = await f.arrayBuffer();
+    LOD_BYTES = b; LOD_NAME = h.name || '';
+    return b;
+  }
+  async function lodSheetRows(bytes) {
     var p = prevShift();
     var ExcelJS = await xlEngine();
     var wb = await new ExcelJS.Workbook().xlsx.load(bytes.slice(0));
     var want = monthName(p.date);
     var ws = (wb.worksheets || []).find(function (w) { return w.name.trim() === want; }) ||
              (wb.worksheets || []).slice().reverse().find(function (w) { return /\d{2}-\d{4}/.test(w.name); });
-    if (!ws) { say('lodNote', '⚠ No month sheet for ' + want + '.', true); return; }
+    if (!ws) throw new Error('No month sheet for ' + want + '.');
     var blocks = [], cur = null;
     for (var r = 5; r <= (ws.rowCount || 0); r++) {
       var cv2 = String(ws.getCell(r, 3).value == null ? '' : ws.getCell(r, 3).value).trim().toUpperCase();
@@ -8832,67 +8926,50 @@ async function xlWrite(s) {
     }
     var block = null;
     blocks.forEach(function (b) { if (b.date && sameDay(b.date, p.date)) block = b; });
-    if (!block) { say('lodNote', '⚠ No A/B/C block for ' + fmtDate(p.date) + ' in ' + ws.name + '.', true); return; }
-    var rows = ['A', 'B', 'C'].map(function (sh) {
+    if (!block) throw new Error('No A/B/C block for ' + fmtDate(p.date) + ' in ' + ws.name + '.');
+    var out = ['A', 'B', 'C'].map(function (sh) {
       var rr = block.rows[sh];
       if (!rr) return { shift: sh, oven: ['', '', '', '', '', ''], dev: ['', '', '', ''] };
-      var oven = [4, 5, 6, 7, 8, 9].map(function (c) { return lodNumOrText(ws.getCell(rr, c).value); });
-      var dev = [10, 11, 12, 13].map(function (c) { return lodNumOrText(ws.getCell(rr, c).value); });
-      return { shift: sh, oven: oven, dev: dev };
+      return {
+        shift: sh,
+        oven: [4, 5, 6, 7, 8, 9].map(function (c) { return lodNumOrText(ws.getCell(rr, c).value); }),
+        dev: [10, 11, 12, 13].map(function (c) { return lodNumOrText(ws.getCell(rr, c).value); })
+      };
     });
-    /* Ave and Daily Ave are formulas: use the file's number, else work them out */
-    rows.forEach(function (row) {
+    /* Ave: the sheet's own number; if the file has not calculated it yet, work it
+       out the way the formula does (average of the row's numbers, N/A ignored) */
+    out.forEach(function (row) {
+      if (isFinite(Number(row.oven[4]))) { row.oven[4] = String(Math.round(Number(row.oven[4]) * 100) / 100); return; }
       var vals = [row.oven[1], row.oven[2], row.oven[3]].map(Number).filter(function (v) { return isFinite(v); });
-      if (row.oven[4] === 'N/A' || !isFinite(Number(row.oven[4]))) row.oven[4] = vals.length ? String(Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length * 100) / 100) : 'N/A';
+      row.oven[4] = vals.length ? String(Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length * 100) / 100) : '#DIV/0!';
     });
-    var aves = rows.map(function (r) { return Number(r.oven[4]); }).filter(function (v) { return isFinite(v); });
-    var daily = aves.length ? String(Math.round(aves.reduce(function (a, b) { return a + b; }, 0) / aves.length * 100) / 100) : 'N/A';
-    rows.forEach(function (r) { if (!isFinite(Number(r.oven[5])) || r.oven[5] === 'N/A') r.oven[5] = daily; });
-    return lodDayCanvas(fmtDate(p.date), rows);
-  }
-
-  async function shareDayPng() {
-    var p = prevShift();
-    var bytes = LOD_BYTES;
-    if (!bytes) {
-      say('lodNote', 'Choose the LOD workbook for the day table…');
-      var h;
-      try { h = await pickFile('LOD workbook'); } catch (e) { say('lodNote', '⚠ ' + (e.message || e), true); return; }
-      if (!h) { say('lodNote', 'Cancelled.'); return; }
-      var f = await fileOf(h);
-      bytes = await f.arrayBuffer();
-      LOD_BYTES = bytes; LOD_NAME = h.name || '';
+    /* Daily Ave: the sheet's own value, exactly — a partial block really is #DIV/0! */
+    var allNum = out.every(function (r) { return isFinite(Number(r.oven[4])); });
+    var daily = null;
+    out.forEach(function (r) { if (isFinite(Number(r.oven[5]))) daily = String(Math.round(Number(r.oven[5]) * 100) / 100); });
+    if (daily === null) {
+      daily = allNum ? String(Math.round(out.reduce(function (a, r) { return a + Number(r.oven[4]); }, 0) / 3 * 100) / 100) : '#DIV/0!';
     }
-    var cv = await buildDayCanvas(bytes);
-    var blob = await new Promise(function (res) { cv.toBlob(res, 'image/png'); });
-    if (!blob) { say('lodNote', '⚠ Could not make the picture.', true); return; }
-    var fileName = 'LOD_Day_' + two(p.date.getDate()) + '-' + two(p.date.getMonth() + 1) + '-' + p.date.getFullYear() + '.png';
-    try {
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [new File([blob], fileName, { type: 'image/png' })] })) {
-        await navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })], title: 'LOD ' + fmtDate(p.date) });
-        say('lodNote', '✓ Shared the day table.');
-        return;
-      }
-    } catch (e) { if (e && e.name === 'AbortError') { say('lodNote', 'Cancelled.'); return; } }
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = fileName;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 8000);
-    say('lodNote', '✓ Saved the day table PNG.');
+    out.forEach(function (r) { r.oven[5] = daily; });
+    return { dateLabel: fmtDate(p.date), shift: p.shift, rows: out };
   }
-
-  async function shareLodPng() {
-    var p = prevShift();
-    var ov = [cellText('lodOp'), cellText('lodO1'), cellText('lodO2'), cellText('lodO3')];
-    var dv = [cellText('lodDp'), cellText('lodD1'), cellText('lodD2'), cellText('lodD3')];
-    var cv = lodCanvas(p, ov, dv);
+  async function buildDayCanvas(bytes) {
+    var info = await lodSheetRows(bytes);
+    return lodSheetCanvas('LOD % Of Composite', info.dateLabel, info.rows, { mergeDaily: true });
+  }
+  async function buildShiftCanvas(bytes) {
+    var info = await lodSheetRows(bytes);
+    var row = info.rows.filter(function (r) { return r.shift === info.shift; })[0] || info.rows[0];
+    return lodSheetCanvas('Shift ' + row.shift + '  ·  ' + info.dateLabel, info.dateLabel, [row], { mergeDaily: false });
+  }
+  async function sharePng(cv, fileName, okText) {
     var blob = await new Promise(function (r) { cv.toBlob(r, 'image/png'); });
     if (!blob) { say('lodNote', '⚠ Could not make the picture.', true); return; }
-    var fileName = 'LOD_Shift' + p.shift + '_' + two(p.date.getDate()) + '-' + two(p.date.getMonth() + 1) + '-' + p.date.getFullYear() + '.png';
     try {
-      if (navigator.share && navigator.canShare && navigator.canShare({ files: [new File([blob], fileName, { type: 'image/png' })] })) {
-        await navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })], title: 'LOD Shift ' + p.shift });
-        say('lodNote', '✓ Shared · shift ' + p.shift);
+      var file = new File([blob], fileName, { type: 'image/png' });
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: fileName });
+        say('lodNote', '✓ ' + okText);
         return;
       }
     } catch (e) { if (e && e.name === 'AbortError') { say('lodNote', 'Cancelled.'); return; } }
@@ -8900,7 +8977,21 @@ async function xlWrite(s) {
     a.href = URL.createObjectURL(blob); a.download = fileName;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 8000);
-    say('lodNote', '✓ Saved the PNG · shift ' + p.shift);
+    say('lodNote', '✓ ' + okText + ' (saved)');
+  }
+  async function shareDayPng() {
+    var p = prevShift();
+    var bytes = await lodBytesNow();
+    if (!bytes) { say('lodNote', 'Cancelled.'); return; }
+    var cv = await buildDayCanvas(bytes);
+    await sharePng(cv, 'LOD_Day_' + two(p.date.getDate()) + '-' + two(p.date.getMonth() + 1) + '-' + p.date.getFullYear() + '.png', 'Shared the day table.');
+  }
+  async function shareLodPng() {
+    var p = prevShift();
+    var bytes = await lodBytesNow();
+    if (!bytes) { say('lodNote', 'Cancelled.'); return; }
+    var cv = await buildShiftCanvas(bytes);
+    await sharePng(cv, 'LOD_Shift' + p.shift + '_' + two(p.date.getDate()) + '-' + two(p.date.getMonth() + 1) + '-' + p.date.getFullYear() + '.png', 'Shared the shift card.');
   }
 
   window.__lodRead = function (ev) {
