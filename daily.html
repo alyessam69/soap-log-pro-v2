@@ -1136,7 +1136,94 @@ async function word(){
 const run=fn=>()=>fn().catch(e=>alert(e.message));for(const k in CFG){$('o-'+k).onclick=run(()=>excel(k,true));$('x-'+k).onclick=run(()=>excel(k))}$('word').onclick=run(word);
 
 const fields=()=>[...document.querySelectorAll('.dr-page input:not([type=file]):not([type=date])')];
-const saveAll=()=>{try{fields().forEach(e=>localStorage.setItem('dr-'+e.id,JSON.stringify(e.type=='checkbox'?e.checked:e.value)));return true}catch{return false}};
-fields().forEach(e=>e.addEventListener('input',saveAll));
-$('saveall').onclick=()=>{const ok=saveAll();navigator.storage?.persist?.();$('saved').textContent=ok?'✓ Saved '+new Date().toLocaleTimeString('en'):'Could not save on this device'};
+const drStamp=id=>{try{const tk='soapProV2_daily_ts',dk='soapProV2_daily_del';const t=JSON.parse(localStorage.getItem(tk)||'{}')||{};const d=JSON.parse(localStorage.getItem(dk)||'{}')||{};t[id]=Date.now();delete d[id];localStorage.setItem(tk,JSON.stringify(t));localStorage.setItem(dk,JSON.stringify(d))}catch{}};
+const saveAll=()=>{try{fields().forEach(e=>{localStorage.setItem('dr-'+e.id,JSON.stringify(e.type=='checkbox'?e.checked:e.value));drStamp('dr-'+e.id)});return true}catch{return false}};
+const cloudSoon=()=>{clearTimeout(window.__drT);window.__drT=setTimeout(()=>{try{window.__drCloudPush&&window.__drCloudPush()}catch(e){}},1200)};
+fields().forEach(e=>e.addEventListener('input',()=>{saveAll();cloudSoon()}));
+$('saveall').onclick=()=>{const ok=saveAll();navigator.storage?.persist?.();cloudSoon();$('saved').textContent=ok?'✓ Saved '+new Date().toLocaleTimeString('en'):'Could not save on this device'};
+
+/* ---- cloud: the Daily Reports boxes ride in the same document as the rest ---- */
+(function(){
+  var TS='soapProV2_daily_ts', DEL='soapProV2_daily_del', LTS='soapProV2_lod_ts', LDEL='soapProV2_lod_del';
+  var syncUrl=function(){ try{ return String(localStorage.getItem('soapProV2_sync_code')||window.INSTINCT_CLOUD||'').trim(); }catch(e){ return ''; } };
+  var rd=function(k){ try{ return JSON.parse(localStorage.getItem(k)||'{}')||{}; }catch(e){ return {}; } };
+  var wr=function(k,o){ try{ localStorage.setItem(k,JSON.stringify(o)); }catch(e){} };
+  function localSection(kind){
+    var pre=kind==='daily'?'dr-':'soapProV2_lod_', f={};
+    try{ for(var i=0;i<localStorage.length;i++){ var k=localStorage.key(i); if(!k||k.indexOf(pre)!==0) continue; if(kind==='lod'&&/^soapProV2_lod_(ts|del)$/.test(k)) continue; var v=localStorage.getItem(k); if(v!==null) f[k]=v; } }catch(e){}
+    var t=rd(kind==='daily'?TS:LTS), d=rd(kind==='daily'?DEL:LDEL), now=Date.now();
+    Object.keys(f).forEach(function(k){ if(!(+t[k]>0)) t[k]=now; });
+    return {f:f,t:t,d:d};
+  }
+  function applyField(kind,k,val){
+    try{ if(val===null) localStorage.removeItem(k); else localStorage.setItem(k,String(val)); }catch(e){}
+    if(kind==='daily'){ var el=document.getElementById(k.slice(3)); if(el&&el.type!=='file'){ var v=val; try{v=JSON.parse(String(val));}catch(e){} if(el.type==='checkbox') el.checked=!!v; else if(v!==null&&v!==undefined) el.value=v; } }
+    else { var el2=document.getElementById(k.replace('soapProV2_lod_','')); if(el2) el2.value=(val===null?'':String(val)); }
+  }
+  function merge(kind, remote){
+    var loc=localSection(kind), f=Object.assign({},loc.f), t=Object.assign({},loc.t), d=Object.assign({},loc.d);
+    var rf=(remote&&remote.f)||{}, rt=(remote&&remote.t)||{}, rdd=(remote&&remote.d)||{}, changed=false;
+    Object.keys(rf).forEach(function(k){ var rts=+rt[k]||0,lts=+t[k]||0,dts=+d[k]||0; if(dts&&dts>rts)return; if(rts>lts){ f[k]=rf[k]; t[k]=rts; delete d[k]; applyField(kind,k,rf[k]); changed=true; } });
+    Object.keys(rdd).forEach(function(k){ var rts=+rdd[k]||0,lts=+t[k]||0; if(rts>lts){ delete f[k]; t[k]=rts; d[k]=rts; applyField(kind,k,null); changed=true; } });
+    var push=false;
+    Object.keys(f).forEach(function(k){ var rts=+rt[k]||0; if(!rts||(+t[k]||0)>rts) push=true; });
+    Object.keys(d).forEach(function(k){ if(!(+rdd[k])||(+d[k])>(+rdd[k])) push=true; });
+    if(changed||push){ wr(kind==='daily'?TS:LTS,t); wr(kind==='daily'?DEL:LDEL,d); }
+    return {section:{f:f,t:t,d:d}, push:push};
+  }
+  var lastEtag=null;
+  function docOf(body){
+    if(body&&typeof body.plain==='string'){ try{ return JSON.parse(body.plain); }catch(e){ return null; } }
+    if(body&&body.sv===2) return body;
+    return null;
+  }
+  async function pushDoc(doc){
+    var u=syncUrl(); if(!u) return false;
+    var h={'Content-Type':'application/json'}; if(lastEtag) h['if-match']=lastEtag;
+    try{
+      var res=await fetch(u,{method:'PUT',headers:h,body:JSON.stringify({v:2,sv:2,plain:JSON.stringify(doc)})});
+      if(res.status===412){ lastEtag=null; return false; }
+      var tag=res.headers&&res.headers.get?res.headers.get('ETag'):null; if(tag) lastEtag=tag;
+      return true;
+    }catch(e){ return false; }
+  }
+  async function pull(){
+    var u=syncUrl(); if(!u) return;
+    try{
+      var res=await fetch(u,{cache:'no-store',headers:{'X-Firebase-ETag':'true'}});
+      lastEtag=res.headers&&res.headers.get?res.headers.get('ETag'):null;
+      if(!res.ok) return;
+      var doc=docOf(await res.json()); if(!doc) return;
+      var need=false;
+      ['daily','lod'].forEach(function(kind){
+        var key=kind==='daily'?'DAILY':'LOD';
+        var raw=doc.b&&doc.b[key]&&doc.b[key].v?doc.b[key].v.rows:null, remote=null;
+        if(raw){ try{ remote=JSON.parse(raw); }catch(e){ remote=null; } }
+        var r=merge(kind, remote);
+        if(r.push){ doc.b=doc.b||{}; doc.b[key]={v:{rows:JSON.stringify(r.section)},t:{rows:Date.now()}}; need=true; }
+      });
+      if(need) await pushDoc(doc);
+    }catch(e){}
+  }
+  async function push(){
+    var u=syncUrl(); if(!u) return;
+    try{
+      var res=await fetch(u,{cache:'no-store',headers:{'X-Firebase-ETag':'true'}});
+      lastEtag=res.headers&&res.headers.get?res.headers.get('ETag'):null;
+      var doc=(res.ok?docOf(await res.json()):null)||{v:2,sv:2};
+      ['daily','lod'].forEach(function(kind){
+        var key=kind==='daily'?'DAILY':'LOD';
+        var raw=doc.b&&doc.b[key]&&doc.b[key].v?doc.b[key].v.rows:null, remote=null;
+        if(raw){ try{ remote=JSON.parse(raw); }catch(e){ remote=null; } }
+        var r=merge(kind, remote);
+        doc.b=doc.b||{}; doc.b[key]={v:{rows:JSON.stringify(r.section)},t:{rows:Date.now()}};
+      });
+      await pushDoc(doc);
+    }catch(e){}
+  }
+  window.__drCloudPull=pull; window.__drCloudPush=push;
+  setTimeout(pull,900);
+  setInterval(function(){ if(document.visibilityState==='visible') pull(); }, 60000);
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') pull(); });
+})();
 </script></html>

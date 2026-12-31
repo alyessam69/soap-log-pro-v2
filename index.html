@@ -968,7 +968,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test80</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test81</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -6268,6 +6268,9 @@ function mergeCloudAndLocal(remoteDoc) {
      document first can never drop them */
   try { if (window.__bag && window.__bag.bagLocalSection) plain.b.BAG = window.__bag.bagLocalSection(); } catch (e) { }
   try { if (window.__bag && window.__bag.waterLocalSection) plain.b.WATER = window.__bag.waterLocalSection(); } catch (e) { }
+  /* the Daily Reports boxes and the LOD boxes go up the same way */
+  try { plain.b.DAILY = { v: { rows: JSON.stringify(cloudSectionLocal('daily')) }, t: { rows: Date.now() } }; } catch (e) { }
+  try { plain.b.LOD = { v: { rows: JSON.stringify(cloudSectionLocal('lod')) }, t: { rows: Date.now() } }; } catch (e) { }
   return {
     mergedPlain: plain,
     localChanged,
@@ -6324,6 +6327,122 @@ function applyWaterToMerge(remoteDoc, merged) {
     merged.remoteNeedsUpdate = true;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Daily Reports and LOD % in the cloud (Aly, 2027-01-01)
+   Both are plain localStorage fields: 'dr-<id>' for the Daily Reports boxes and
+   'soapProV2_lod_<id>' for the LOD boxes. They ride in the same cloud document
+   as everything else, one section each, with a timestamp per field and a
+   tombstone per cleared field, so a field is never lost and two phones settle
+   on the newest value. A field this phone has never synced is stamped now, so
+   the data already on the device goes up on the first sync instead of being
+   overwritten by an empty cloud.
+   --------------------------------------------------------------------------- */
+const DAILY_TS_KEY = 'soapProV2_daily_ts', DAILY_DEL_KEY = 'soapProV2_daily_del';
+const LOD_TS_KEY = 'soapProV2_lod_ts', LOD_DEL_KEY = 'soapProV2_lod_del';
+
+function cloudSectionLocal(kind) {
+  const pre = kind === 'daily' ? 'dr-' : STORAGE_PREFIX + 'lod_';
+  const f = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || k.indexOf(pre) !== 0) continue;
+      if (kind === 'lod' && /^soapProV2_lod_(ts|del)$/.test(k)) continue;
+      const v = localStorage.getItem(k);
+      if (v === null) continue;
+      f[k] = v;
+    }
+  } catch (e) { }
+  let t = {}, d = {};
+  try { t = JSON.parse(localStorage.getItem(kind === 'daily' ? DAILY_TS_KEY : LOD_TS_KEY) || '{}') || {}; } catch (e) { t = {}; }
+  try { d = JSON.parse(localStorage.getItem(kind === 'daily' ? DAILY_DEL_KEY : LOD_DEL_KEY) || '{}') || {}; } catch (e) { d = {}; }
+  const now = Date.now();
+  Object.keys(f).forEach(k => { if (!(+t[k] > 0)) t[k] = now; });
+  return { f, t, d };
+}
+function cloudSectionSave(kind, sec) {
+  try { localStorage.setItem(kind === 'daily' ? DAILY_TS_KEY : LOD_TS_KEY, JSON.stringify(sec.t || {})); } catch (e) { }
+  try { localStorage.setItem(kind === 'daily' ? DAILY_DEL_KEY : LOD_DEL_KEY, JSON.stringify(sec.d || {})); } catch (e) { }
+}
+function cloudSectionStamp(kind, key) {
+  const tk = kind === 'daily' ? DAILY_TS_KEY : LOD_TS_KEY;
+  const dk = kind === 'daily' ? DAILY_DEL_KEY : LOD_DEL_KEY;
+  let t = {}, d = {};
+  try { t = JSON.parse(localStorage.getItem(tk) || '{}') || {}; } catch (e) { }
+  try { d = JSON.parse(localStorage.getItem(dk) || '{}') || {}; } catch (e) { }
+  t[key] = Date.now(); delete d[key];
+  try { localStorage.setItem(tk, JSON.stringify(t)); } catch (e) { }
+  try { localStorage.setItem(dk, JSON.stringify(d)); } catch (e) { }
+}
+function cloudSectionTomb(kind, key) {
+  const tk = kind === 'daily' ? DAILY_TS_KEY : LOD_TS_KEY;
+  const dk = kind === 'daily' ? DAILY_DEL_KEY : LOD_DEL_KEY;
+  let t = {}, d = {};
+  try { t = JSON.parse(localStorage.getItem(tk) || '{}') || {}; } catch (e) { }
+  try { d = JSON.parse(localStorage.getItem(dk) || '{}') || {}; } catch (e) { }
+  d[key] = Date.now(); delete t[key];
+  try { localStorage.setItem(tk, JSON.stringify(t)); } catch (e) { }
+  try { localStorage.setItem(dk, JSON.stringify(d)); } catch (e) { }
+}
+/* put one field on this device and, when that box is on screen, in the box */
+function cloudSectionApply(kind, key, val) {
+  try {
+    if (val === null || val === undefined) localStorage.removeItem(key);
+    else localStorage.setItem(key, String(val));
+  } catch (e) { }
+  if (kind === 'daily') {
+    const el = document.getElementById(key.slice(3));
+    if (el && el.type !== 'file') {
+      let v = val;
+      try { v = JSON.parse(String(val)); } catch (e) { }
+      if (el.type === 'checkbox') el.checked = !!v; else if (v !== null && v !== undefined) el.value = v;
+    }
+  } else {
+    const id = key.replace(STORAGE_PREFIX + 'lod_', '');
+    const val2 = (val === null || val === undefined) ? '' : String(val);
+    try { if (window.__lodSetField) { window.__lodSetField(id, val2); return; } } catch (e) { }
+    const el = document.getElementById(id);
+    if (el) el.value = val2;
+  }
+}
+function cloudSectionMerge(kind, remote, local) {
+  const f = Object.assign({}, local.f), t = Object.assign({}, local.t), d = Object.assign({}, local.d);
+  const rf = (remote && remote.f) || {}, rt = (remote && remote.t) || {}, rd = (remote && remote.d) || {};
+  let changed = false;
+  Object.keys(rf).forEach(k => {
+    const rts = +rt[k] || 0, lts = +t[k] || 0, dts = +d[k] || 0;
+    if (dts && dts > rts) return;                       /* we cleared it after that write */
+    if (rts > lts) { f[k] = rf[k]; t[k] = rts; delete d[k]; cloudSectionApply(kind, k, rf[k]); changed = true; }
+  });
+  Object.keys(rd).forEach(k => {
+    const rts = +rd[k] || 0, lts = +t[k] || 0;
+    if (rts > lts) { delete f[k]; t[k] = rts; d[k] = rts; cloudSectionApply(kind, k, null); changed = true; }
+  });
+  let push = false;
+  Object.keys(f).forEach(k => { const rts = +rt[k] || 0; if (!rts || (+t[k] || 0) > rts) push = true; });
+  Object.keys(d).forEach(k => { if (!(+rd[k]) || (+d[k]) > (+rd[k])) push = true; });
+  const sec = { f, t, d };
+  if (changed || push) cloudSectionSave(kind, sec);
+  return { section: sec, changed, push };
+}
+function applyDailyLodToMerge(remoteDoc, merged) {
+  ['daily', 'lod'].forEach(kind => {
+    const key = kind === 'daily' ? 'DAILY' : 'LOD';
+    let remote = null;
+    try {
+      const raw = remoteDoc && remoteDoc.b && remoteDoc.b[key] && remoteDoc.b[key].v ? remoteDoc.b[key].v.rows : null;
+      if (raw) remote = JSON.parse(raw);
+    } catch (e) { remote = null; }
+    const res = cloudSectionMerge(kind, remote, cloudSectionLocal(kind));
+    merged.mergedPlain.b = merged.mergedPlain.b || {};
+    merged.mergedPlain.b[key] = { v: { rows: JSON.stringify(res.section) }, t: { rows: Date.now() } };
+    if (res.push) merged.remoteNeedsUpdate = true;
+  });
+}
+window.__cloudStamp = cloudSectionStamp;
+window.__cloudTomb = cloudSectionTomb;
+window.__cloudSection = cloudSectionLocal;
 
 function applyBagToMerge(remoteDoc, merged) {
   const B = window.__bag;
@@ -6412,6 +6531,7 @@ async function syncNow(opts = {}) {
     if (merged.remoteNeedsUpdate && !merged.localChanged) queueRefresh();
     try { applyBagToMerge(round.doc, merged); } catch (e) { }
     try { applyWaterToMerge(round.doc, merged); } catch (e) { }
+    try { applyDailyLodToMerge(round.doc, merged); } catch (e) { }
     if ((merged.remoteNeedsUpdate || opts.forcePush || round.legacyEncrypted) && !opts.pullOnly) {
       try {
         await writeCloudDoc(merged.mergedPlain, round.etag);
@@ -6428,6 +6548,7 @@ async function syncNow(opts = {}) {
         if (merged.remoteNeedsUpdate && !merged.localChanged) queueRefresh();
         try { applyBagToMerge(round.doc, merged); } catch (e) { }
     try { applyWaterToMerge(round.doc, merged); } catch (e) { }
+    try { applyDailyLodToMerge(round.doc, merged); } catch (e) { }
         await writeCloudDoc(merged.mergedPlain, round.etag);
       }
     }
@@ -9095,9 +9216,10 @@ async function xlWrite(s) {
     if (sd) sd.onclick = function () { say('lodNote', 'Making the day table…'); shareDayPng().catch(function (e) { say('lodNote', '⚠ ' + (e.message || e), true); }); };
     if (sv) sv.onclick = function () {
       ['lodTp', 'lodT1', 'lodT2', 'lodT3', 'lodDp', 'lodD1', 'lodD2', 'lodD3', 'lodOp', 'lodO1', 'lodO2', 'lodO3'].forEach(function (id) {
-        var el = $(id); if (el) { LODV[id] = el.value; LODN[id] = el; try { sWrite('lod_' + id, el.value); } catch (e) { } }
+        var el = $(id); if (el) { LODV[id] = el.value; LODN[id] = el; try { sWrite('lod_' + id, el.value); } catch (e) { } try { if (window.__cloudStamp) window.__cloudStamp('lod', 'soapProV2_lod_' + id); } catch (e) { } }
       });
       say('lodNote', '✓ Saved on this phone.');
+      try { if (window.__cloudPush) window.__cloudPush(600); } catch (e) { }
     };
     if (cl) cl.onclick = function () {
       if (!confirm('Clear the LOD numbers on this phone? The workbooks are not touched.')) return;
@@ -9105,15 +9227,24 @@ async function xlWrite(s) {
         var el = $(id); if (el) el.value = '';
         delete LODV[id];
         try { sWrite('lod_' + id, ''); } catch (e) { }
+        try { if (window.__cloudTomb) window.__cloudTomb('lod', 'soapProV2_lod_' + id); } catch (e) { }
       });
       ['lodTp', 'lodT1', 'lodT2', 'lodT3'].forEach(function (id) { var el = $(id); if (el) { el.value = '0.1'; LODV[id] = '0.1'; } });
       AVG = null;
       say('lodNote', 'Cleared.');
+      try { if (window.__cloudPush) window.__cloudPush(600); } catch (e) { }
     };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
   window.addEventListener('load', bind);            /* whatever the load order, the buttons end up wired */
   setTimeout(bind, 1200);
+  window.__lodSetField = function (id, v) {
+    var el = $(id);
+    if (el) { el.value = v; }
+    if (v === '') { delete LODV[id]; }
+    else { LODV[id] = v; LODN[id] = el; }
+    try { recalcOven(); } catch (e) { }
+  };
   window.__lodShift = showShift;
   window.__lodPrev = prevShift;
 })();
