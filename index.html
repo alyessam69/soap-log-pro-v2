@@ -968,7 +968,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test79</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test80</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -3261,6 +3261,13 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
           if (sh === shift) target = row;
         });
         ent.merges.push(bagColLetters(hit.cD) + base + ':' + bagColLetters(hit.cD) + (base + 2));
+        /* the new block copies the block above it row for row (A←A, B←B, C←C), so
+           its last row carries his medium closing border and nothing else changes */
+        if (lastRow >= 3) {
+          ent.styleCols = [];
+          for (var sc = hit.cD; sc <= hit.prep + 2; sc++) ent.styleCols.push(sc);
+          ent.styleRows = [{ row: base, from: lastRow - 2 }, { row: base + 1, from: lastRow - 1 }, { row: base + 2, from: lastRow }];
+        }
         made = true;
       }
       if (!target) throw new Error('the ' + date + ' block in the sheet has no row for shift ' + shift);
@@ -3625,6 +3632,34 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     });
     return xml;
   }
+  /* a block we added wears the look of the block above it, row for row: the same
+     borders, so its last row closes with the medium line his blocks end with and
+     the date cell keeps the block's outline */
+  function bagStyleRows(xml, styleMap, pairs, cols) {
+    (pairs || []).forEach(function (p) {
+      var row = p.row, from = p.from;
+      if (!row || !from) return;
+      var rowRe = new RegExp('<row\\b[^>]*\\br="' + row + '"[^>]*>([\\s\\S]*?)</row>');
+      var m = rowRe.exec(xml);
+      if (!m) return;
+      var inner = m[1];
+      (cols || []).forEach(function (col) {
+        var s = styleMap[from + ':' + col];
+        if (s === undefined) {
+          for (var r = from - 1; r >= 1; r--) { if (styleMap[r + ':' + col] !== undefined) { s = styleMap[r + ':' + col]; break; } }
+        }
+        if (s === undefined) return;
+        var ref = bagColLetters(col) + row;
+        var cre = new RegExp('<c r="' + ref + '"([^>]*?)(/?)>');
+        var cm = cre.exec(inner);
+        if (!cm) return;
+        var attrs = /\ss="\d+"/.test(cm[1]) ? cm[1].replace(/\ss="\d+"/, ' s="' + s + '"') : cm[1] + ' s="' + s + '"';
+        inner = inner.slice(0, cm.index) + '<c r="' + ref + '"' + attrs + cm[2] + '>' + inner.slice(cm.index + cm[0].length);
+      });
+      xml = xml.slice(0, m.index) + m[0].replace(m[1], inner) + xml.slice(m.index + m[0].length);
+    });
+    return xml;
+  }
   async function bagWriteWorkbook(original, bySheet) {
     var list = await bagZipRead(original);
     var wbXml = await bagZipText(list, 'xl/workbook.xml');
@@ -3643,6 +3678,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       var styleMap = bagXlStyleMap(xml), slaves = bagXlMergeMasters(xml);
       var patched = bagPatchSheet(xml, plan.writes, styleMap, slaves, plan.tmplRow, { merges: plan.merges || [] });
       var outXml = patched.xml;
+      if (plan.styleRows && plan.styleRows.length) outXml = bagStyleRows(outXml, styleMap, plan.styleRows, plan.styleCols || []);
       if (plan.styleFrom) outXml = bagCopyStyle(outXml, plan.styleFrom);
       if (plan.cached) outXml = bagSetCached(outXml, plan.cached);
       replace[part] = new TextEncoder().encode(outXml);
