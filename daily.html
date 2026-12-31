@@ -918,7 +918,7 @@ label.btn {
 <div id="lines"></div>
 <section class="card2"><h3>Morning Meeting</h3><div class="grid"><label class="full">Word template (upload once)<input type="file" id="f-W" accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"><small id="s-W"></small></label>
 <label>Quality engineer<input id="qe" value="Ali Essam"></label><label>Production engineer<input id="pe" value="M. Saleh"></label></div><button class="p" id="word">Generate Word</button></section><button class="p" id="saveall">💾 Save All</button><small id="saved"></small></div>
-<script src="vendor/jszip.min.js"></script><script>
+<script>if(window.ShrBridge)document.write('<scr'+'ipt src="android-bridge.js"><\/scr'+'ipt>');</script><script src="vendor/jszip.min.js"></script><script>
 const $=i=>document.getElementById(i),CFG={L1:{t:'L3',r:[6.8,7.8],brand:'',gm:'110',def:''},L2:{t:'L3',r:[6.8,7.8],brand:'Savannah Classic',gm:'110',def:'Cracking, Fringe, Shavings on Tablet'},L3:{t:'J9',r:[3.8,4.4],brand:'Royal Lather',gm:'110',def:'Cracking, Off cutting, Tablet joints'}};
 for(const k in CFG){const c=CFG[k];$('lines').insertAdjacentHTML('beforeend',`<section class="card2"><h3>Line ${k[1]}</h3><div class="grid">
 <button class="p" id="p-${k}" type="button" style="margin:0 0 6px">📂 Choose the Excel file (writes into it)</button>
@@ -977,7 +977,7 @@ async function verifySaved(buf,sheetName,path,cellRef,want){
 const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),now=new Date();$('today').value=iso(now);$('prev').value=iso(new Date(now-864e5));
 document.querySelectorAll('input:not([type=file]):not([type=date])').forEach(e=>{const key='dr-'+e.id,p=e.type=='checkbox'?'checked':'value';try{const v=localStorage.getItem(key);if(v!=null)e[p]=JSON.parse(v)}catch{}e.onchange=()=>localStorage.setItem(key,JSON.stringify(e[p]))});
 for(const k of ['L1','L2','L3','W']){get(k).then(f=>f&&($('s-'+k).textContent='✓ '+f.name));$('f-'+k).onchange=async e=>{const f=e.target.files[0];if(!f)return;
- const want=k=='W'?/\.docx$/i:/\.xlsx$/i;
+ const want=k=='W'?/\.docx?$/i:/\.xlsx$/i;
  if(!want.test(f.name)){$('s-'+k).textContent='⚠ '+f.name+' is not the right file type'+(k=='W'?' — pick the .docx template':' — pick the .xlsx workbook');return}
  await put(k,{name:f.name,data:await f.arrayBuffer()});await put(k+'prev',null);$('s-'+k).textContent='✓ '+f.name}}
 for(const k in CFG){$('p-'+k).onclick=()=>chooseFile(k).catch(e=>alert(e.message));getHandle(k).then(h=>h&&get(k).then(f=>{if(f)$('s-'+k).textContent='✓ '+(h.name||f.name)+' — the rows go into this file'}))}
@@ -1039,13 +1039,13 @@ async function excel(k,forceDownload){
    wb=xml(await z.file('xl/workbook.xml').async('string'));sheets=all(wb,'sheet');
    if(!sheets.length)throw Error('this file has no sheets');
    /* the template is the last sheet whose name carries a date; if none does, the last sheet */
-   const dated=[...sheets].reverse().find(x=>/\d{1,2}[\/.\-_]\d{1,2}[\/.\-_]\d{4}/.test(x.getAttribute('name')||''));
+   const dated=[...sheets].reverse().find(x=>/\d{1,2}\s*[\/.\-_lL]\s*\d{1,2}\s*[\/.\-_lL]\s*\d{4}/.test(x.getAttribute('name')||''));
    last=dated||sheets.at(-1);
-   const nm0=last.getAttribute('name').trim();
-   name=nm0.replace(/\d{1,2}([\/.\-_])\d{1,2}\1\d{4}/,(a,sep)=>[d,mo,y].join(sep));
+   const nm0=last.getAttribute('name').replace(/\s+/g,' ').trim();
+   name=nm0.replace(/\d{1,2}\s*([\/.\-_lL])\s*\d{1,2}\s*[\/.\-_lL]\s*\d{4}/,(a,sep)=>[d,mo,y].join(sep));
    if(name===nm0)throw Error('the template sheet "'+nm0+'" has no date in its name, so the copy cannot be named for '+d+'/'+mo+'/'+y);
    step('template sheet: '+nm0+' → '+name);
-   if(!sheets.some(x=>x.getAttribute('name').trim()==name))break;
+   if(!sheets.some(x=>x.getAttribute('name').replace(/\s/g,'').toLowerCase()==name.replace(/\s/g,'').toLowerCase()))break;
    const p=await get(k+'prev');if(!p||p===file)throw Error('the sheet "'+name+'" already exists in this file');
    file=p;
   }
@@ -1056,7 +1056,7 @@ async function excel(k,forceDownload){
   const ss=z.file('xl/sharedStrings.xml')?all(await read('xl/sharedStrings.xml'),'si').map(s=>all(s,'t').map(t=>t.textContent).join('')):[];
   step('reading the sheet cells');
   const doc=await read(old),m=model(doc,ss);
-  for(const r in m.cells){const t=m.raw(r);if(m.formula(r)==null&&typeof t=='string'&&/\d{1,2}[\/.]\d{1,2}[\/.]\d{4}/.test(t))m.set(r,t.replace(/\d{1,2}([\/.])\d{1,2}\1\d{4}/g,(a,s)=>[pd,pm,py].join(s)))}
+  for(const r in m.cells){const t=m.raw(r);if(m.formula(r)==null&&typeof t=='string'&&/\d{1,2}\s*[\/.]\s*\d{1,2}\s*[\/.]\s*\d{4}/.test(t))m.set(r,t.replace(/\d{1,2}\s*([\/.])\s*\d{1,2}\s*[\/.]\s*\d{4}/g,(a,s)=>[pd,pm,py].join(s)))}
   /* the QDI cell: the configured one if it holds a number, otherwise the cell to the right
      of a cell labelled QDI — and say which one was used */
   let qdi=C.t;
@@ -1073,7 +1073,7 @@ async function excel(k,forceDownload){
   if(!isFinite(rv))throw Error('the QDI cell '+qdi+' did not come out as a number');
   if(Math.round(rv*10)!=Math.round(goal*10)&&!confirm(`Closest value is ${rv.toFixed(2)}. Continue?`))return;
   m.reset();for(const r in m.cells)if(m.formula(r)!=null)m.set(r,m.val(r));
-  all(doc,'sheetView').forEach(v=>v.setAttribute('tabSelected','0'));z.file(path,str(doc));addType(old,path);
+  all(doc,'sheetView').forEach(v=>v.setAttribute('tabSelected','0'));doc.documentElement.removeAttribute('xr:uid');all(doc,'sheetPr').forEach(e=>e.removeAttribute('codeName'));z.file(path,str(doc));addType(old,path);
   const relp=old.replace('worksheets/','worksheets/_rels/')+'.rels';
   if(z.file(relp)){const sr=await read(relp);for(const r of all(sr,'Relationship')){if(!/\/(drawing|vmlDrawing|comments)$/.test(r.getAttribute('Type')))continue;
     const t=r.getAttribute('Target'),from=t.startsWith('/')?t.slice(1):new URL(t,'http://x/xl/worksheets/').pathname.slice(1),to=from.replace(/(\.\w+)$/,'_'+stamp+'$1');
@@ -1101,7 +1101,7 @@ async function excel(k,forceDownload){
   }
   await put(k+'prev',file);await put(k,{name:file.name,data});
   if(wrote){out(`✓ ${line} — written into ${file.name} and checked in the saved file\nSheet: ${name} · QDI cell ${qdi} · Changed cells: ${changed}`);return}
-  save(new Blob([data]),file.name);
+  save(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),file.name);
   out(`⬇️ ${line} — ${why?'the file did not keep the change ('+why+'), so':'this browser cannot write into the file, so'} the updated copy was saved: replace your file with it\nSheet: ${name} · QDI cell ${qdi} · Changed cells: ${changed}`)
  }catch(e){
   out('⚠ stopped at: '+stage+' — '+(e&&e.message?e.message:e));
@@ -1122,7 +1122,7 @@ async function word(){
  block(/^\s*Line \d\s*:.*QDI/,(p,k)=>{span(p,/QDI\s*([\d.]+)/,(+$('q-'+k).value).toFixed(1));span(p,/\((.*)\)/,$('d-'+k).value);span(p,/:\s*([^:]*?)\s*:\s*QDI/,$('b-'+k).value);span(p,/Line (\d)/,k[1])});
  const month=new Date(y,mo-1,d).toLocaleString('en',{month:'short'});
  ps.forEach(p=>{span(p,/(\d{1,2}, [A-Za-z]{3}, \d{4})/,`${+d}, ${month}, ${y}`);span(p,/(Ali Essam)/,$('qe').value);span(p,/(M\. Saleh)/,$('pe').value)});
- z.file('word/document.xml',str(doc));save(await z.generateAsync({type:'blob'}),`Quality_daily_Soap_Meeting_${d}-${mo}-${y}.docx`)}
+ z.file('word/document.xml',str(doc));save(await z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),`Quality_daily_Soap_Meeting_${d}-${mo}-${y}.docx`)}
 const run=fn=>()=>fn().catch(e=>alert(e.message));for(const k in CFG){$('x-'+k).onclick=run(()=>excel(k));$('c-'+k).onclick=run(()=>excel(k,true))}$('word').onclick=run(word);
 
 const fields=()=>[...document.querySelectorAll('.dr-page input:not([type=file]):not([type=date])')];
