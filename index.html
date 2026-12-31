@@ -948,7 +948,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test69</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test70</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -1104,6 +1104,20 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       </div>
     </details>
   </section>
+<section id="lodSec">
+  <details>
+    <summary>🧪 LOD % Of Composite</summary>
+    <div class="msg" id="lodShift"></div>
+    <button class="p" id="lodOpen" type="button">📂 Open the analysis workbook (read only)</button>
+    <div class="msg" id="lodRead"></div>
+    <div class="setRow"><label>Saponification plodder — Moisture Device <input id="lodPlod" type="number" step="0.01" inputmode="decimal" placeholder="type it"></label></div>
+    <div class="setRow">
+      <label>Minus tolerance (oven = device − this) <input id="lodT" type="number" step="0.01" inputmode="decimal" value="0.1"></label>
+    </div>
+    <button class="p" id="lodWrite" type="button">✍️ Write into the LOD workbook</button>
+    <div class="msg" id="lodStatus"></div>
+  </details>
+</section>
 <div class="modal hidden" id="regionModal">
   <div class="modalCard">
     <h3 id="regionTitle">Read an area</h3>
@@ -8189,6 +8203,229 @@ async function xlWrite(s) {
     xlSetStatus(s, 'ERROR: ' + e.message, true);
   }
 }
+
+
+/* ============================================================================
+   LOD % Of Composite — read the moisture of the shift that just ended out of the
+   analysis workbook (read only) and write it into the LOD workbook in place.
+   The shift comes from the clock: the shift whose window has most recently
+   ended (opening during B closes A, during A closes C, during C closes B).
+   ============================================================================ */
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var SH = [['A', 8 * 60 + 30, 15 * 60 + 30], ['B', 16 * 60 + 30, 23 * 60 + 30], ['C', 0 * 60 + 30, 7 * 60 + 30]];
+  var AVG = null, LOD_BYTES = null, LOD_NAME = '';
+
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function fmtDate(dt) { return two(dt.getDate()) + '/' + two(dt.getMonth() + 1) + '/' + dt.getFullYear(); }
+  /* the shift whose end is the most recent one before now, with its own date
+     (the night shift C is dated the day before, the way the app already does) */
+  function prevShift(now) {
+    now = now || new Date();
+    var best = null;
+    for (var back = 0; back <= 2; back++) {
+      var day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
+      for (var i = 0; i < SH.length; i++) {
+        var k = SH[i][0], sMin = SH[i][1], eMin = SH[i][2];
+        var start = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(sMin / 60), sMin % 60, 0, 0);
+        var fin = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(eMin / 60), eMin % 60, 0, 0);
+        if (fin.getTime() <= start.getTime()) fin = new Date(fin.getTime() + 86400000);
+        if (fin.getTime() > now.getTime()) continue;
+        var own = (k === 'C') ? new Date(start.getTime() - 86400000) : start;
+        if (!best || fin.getTime() > best.end) best = { shift: k, end: fin.getTime(), date: own };
+      }
+    }
+    return best;
+  }
+  function shiftOfTime(serial) {           /* 0..1 -> A / B / C */
+    var m = serial * 1440;
+    for (var i = 0; i < SH.length; i++) if (m >= SH[i][1] && m <= SH[i][2]) return SH[i][0];
+    if (m >= 23 * 60 + 30 || m < 30) return 'C';
+    if (m >= 15 * 60 + 30 && m < 16 * 60 + 30) return 'A';
+    return 'B';
+  }
+  function serialToDate(v) {
+    if (v instanceof Date) return v;
+    if (typeof v === 'number') return new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 86400000);
+    return null;
+  }
+  function sameDay(a, b) { return a && b && a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth() && a.getUTCDate() === b.getUTCDate(); }
+
+  function say(id, txt, bad) { var el = $(id); if (!el) return; el.textContent = txt; el.className = 'msg' + (bad ? ' no' : ''); }
+
+  function showShift() {
+    var p = prevShift();
+    say('lodShift', 'Shift that just ended: ' + p.shift + ' · ' + fmtDate(p.date) + ' — the numbers go into that shift\'s row.');
+    return p;
+  }
+
+  /* ---------- 1. read the analysis workbook (never written) ---------- */
+  async function readAnalysis() {
+    if (typeof window.showOpenFilePicker !== 'function') { say('lodRead', 'This browser has no file picker — use Chrome or the app.', true); return; }
+    var picked;
+    try { picked = await window.showOpenFilePicker({ types: [{ description: 'Excel workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }], multiple: false }); }
+    catch (e) { if (e && e.name === 'AbortError') return say('lodRead', 'Cancelled — nothing was read.'); say('lodRead', '⚠ ' + (e.message || e), true); return; }
+    var h = Array.isArray(picked) ? picked[0] : picked;
+    say('lodRead', 'Reading the workbook…');
+    var f = await h.getFile();
+    var ExcelJS = await xlEngine();
+    var wb = await new ExcelJS.Workbook().xlsx.load(await f.arrayBuffer());
+    var p = prevShift();
+    var out = {}, lines = [];
+    for (var n = 1; n <= 3; n++) {
+      var ws = (wb.worksheets || []).find(function (w) { return new RegExp('^\\s*line\\s*' + n + '\\b', 'i').test(w.name); });
+      if (!ws) { out['l' + n] = null; lines.push('Line ' + n + ': no sheet'); continue; }
+      var vals = [], rows = 0;
+      ws.eachRow({ includeEmpty: false }, function (row, rn) {
+        var dv = ws.getCell(rn, 2).value, tv = ws.getCell(rn, 3).value, mv = ws.getCell(rn, 6).value;
+        var dt = serialToDate(dv);
+        if (!dt) return;
+        var tser = (typeof tv === 'number') ? (tv % 1) : null;
+        if (tser === null) return;
+        if (!sameDay(dt, p.date)) return;
+        if (shiftOfTime(tser) !== p.shift) return;
+        var m = (typeof mv === 'number') ? mv : parseFloat(mv);
+        if (!isFinite(m)) return;
+        vals.push(m); rows++;
+      });
+      if (!vals.length) { out['l' + n] = null; lines.push('Line ' + n + ': N/A (no rows in ' + p.shift + ' ' + fmtDate(p.date) + ')'); continue; }
+      var avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+      out['l' + n] = Math.round(avg * 100) / 100;
+      lines.push('Line ' + n + ': ' + out['l' + n].toFixed(2) + '  (' + rows + ' row' + (rows > 1 ? 's' : '') + ', ' + ws.name + ')');
+    }
+    AVG = out;
+    say('lodRead', lines.join('\n'));
+  }
+
+  /* ---------- 2. write the LOD workbook in place ---------- */
+  function monthName(dt) { return two(dt.getMonth() + 1) + '-' + dt.getFullYear(); }
+  async function writeLod() {
+    var p = prevShift();
+    if (!AVG) { say('lodStatus', 'Open the analysis workbook first — the moisture numbers come from it.', true); return; }
+    var plod = parseFloat(($('lodPlod') || {}).value);
+    var tol = parseFloat(($('lodT') || {}).value);
+    if (!isFinite(plod)) { say('lodStatus', 'Type the Saponification plodder (Moisture Device) value first.', true); return; }
+    if (!isFinite(tol)) tol = 0.1;
+    var t = [tol, tol, tol], tp = tol;
+    if (typeof window.showOpenFilePicker !== 'function') { say('lodStatus', 'This browser has no file picker — use Chrome or the app.', true); return; }
+    var picked;
+    try { picked = await window.showOpenFilePicker({ types: [{ description: 'LOD workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }], multiple: false }); }
+    catch (e) { if (e && e.name === 'AbortError') return say('lodStatus', 'Cancelled — nothing was written.'); say('lodStatus', '⚠ ' + (e.message || e), true); return; }
+    var h = Array.isArray(picked) ? picked[0] : picked;
+    if (h.requestPermission) { try { await h.requestPermission({ mode: 'readwrite' }); } catch (e) { } }
+    say('lodStatus', 'Opening the LOD workbook…');
+    var f = await h.getFile();
+    var original = await f.arrayBuffer();
+    var ExcelJS = await xlEngine();
+    var wb = await new ExcelJS.Workbook().xlsx.load(original.slice(0));
+    var want = monthName(p.date);
+    var ws = (wb.worksheets || []).find(function (w) { return w.name.trim() === want; }) ||
+             (wb.worksheets || []).slice().reverse().find(function (w) { return /\d{2}-\d{4}/.test(w.name); });
+    if (!ws) { say('lodStatus', '⚠ No month sheet found in this workbook.', true); return; }
+    /* the sheet is built in blocks of three rows (A, B, C) with the date merged over
+       them in column B. Find the block for the target date; if that date has no block
+       yet, use the first empty block after the last one that holds a date. */
+    var blocks = [], cur = null, lastDated = 0;
+    var maxR = ws.rowCount || 0;
+    for (var r = 5; r <= maxR; r++) {
+      var cv = String(ws.getCell(r, 3).value == null ? '' : ws.getCell(r, 3).value).trim().toUpperCase();
+      if (['A', 'B', 'C'].indexOf(cv) < 0) { cur = null; continue; }
+      if (!cur || cv === 'A') { cur = { first: r, date: null, rows: {} }; blocks.push(cur); }
+      cur.rows[cv] = r;
+      var bv = ws.getCell(cur.first, 2).value;
+      var dt = serialToDate(bv);
+      if (dt) { cur.date = dt; lastDated = cur.first; }
+    }
+    var emptyRow = function (rn) {
+      var cols = [4, 5, 6, 7, 10, 11, 12, 13];
+      for (var i = 0; i < cols.length; i++) {
+        var v = ws.getCell(rn, cols[i]).value;
+        if (v !== null && v !== undefined && String(v).trim() !== '') return false;
+      }
+      return true;
+    };
+    var target = null;
+    for (var i = 0; i < blocks.length; i++) {
+      var b = blocks[i];
+      if (b.date && sameDay(b.date, p.date) && b.rows[p.shift]) { target = { row: b.rows[p.shift], newBlock: false }; break; }
+    }
+    if (!target) {
+      for (var j = 0; j < blocks.length; j++) {
+        var b2 = blocks[j];
+        if (b2.date) continue;
+        if (b2.first < lastDated) continue;
+        if (!b2.rows['A'] || !b2.rows['B'] || !b2.rows['C']) continue;
+        if (!emptyRow(b2.rows['A']) || !emptyRow(b2.rows['B']) || !emptyRow(b2.rows['C'])) continue;
+        target = { row: b2.rows[p.shift], newBlock: true, blockFirst: b2.first };
+        break;
+      }
+    }
+    if (!target) { say('lodStatus', '⚠ No block for ' + fmtDate(p.date) + ' and no empty three-row block left to use in ' + ws.name + '.', true); return; }
+    var row = target.row;
+    var K = AVG.l1 === null ? 'N/A' : AVG.l1, L = AVG.l2 === null ? 'N/A' : AVG.l2, M = AVG.l3 === null ? 'N/A' : AVG.l3;
+    var vals = { 10: plod, 4: Math.round((plod - tp) * 100) / 100,
+                 11: K, 12: L, 13: M,
+                 5: (K === 'N/A' ? 'N/A' : Math.round((K - t[0]) * 100) / 100),
+                 6: (L === 'N/A' ? 'N/A' : Math.round((L - t[1]) * 100) / 100),
+                 7: (M === 'N/A' ? 'N/A' : Math.round((M - t[2]) * 100) / 100) };
+    /* never overwrite numbers that are already in that row */
+    var already = [], same = true;
+    Object.keys(vals).forEach(function (c) {
+      var v = ws.getCell(row, +c).value;
+      if (v === null || v === undefined || String(v).trim() === '') return;
+      var cur = (typeof v === 'object' && v.result !== undefined) ? v.result : v;
+      already.push(ws.getCell(row, +c).address + '=' + cur);
+      if (String(cur) !== String(vals[c])) same = false;
+    });
+    if (already.length && !same) { say('lodStatus', '⚠ Row ' + row + ' (' + p.shift + ' ' + fmtDate(p.date) + ') already holds ' + already.join(', ') + ' — nothing was written.', true); return; }
+    if (already.length && same) { say('lodStatus', 'Row ' + row + ' already holds these numbers — nothing to change.'); return; }
+    window.__xlpatch.begin();
+    if (target.newBlock) {
+      var bcell = ws.getCell(target.blockFirst, 2);
+      bcell.value = (Date.UTC(p.date.getUTCFullYear(), p.date.getUTCMonth(), p.date.getUTCDate()) - Date.UTC(1899, 11, 30)) / 86400000;
+      window.__xlpatch.touch(bcell);
+    }
+    Object.keys(vals).forEach(function (c) { var cell = ws.getCell(row, +c); cell.value = vals[c]; window.__xlpatch.touch(cell); });
+    var bySheet = window.__xlpatch.end({});
+    var cnt = Object.keys(bySheet).reduce(function (n, k) { return n + bySheet[k].writes.length; }, 0);
+    if (!cnt) { say('lodStatus', '⚠ Nothing could be placed in this workbook.', true); return; }
+    var out = await window.__xlpatch.write(original, bySheet);
+    say('lodStatus', 'Writing into ' + (h.name || 'the workbook') + '…');
+    var wrote = false, why = '';
+    try {
+      var w = await h.createWritable(); await w.write(out.blob); await w.close();
+      var back = await h.getFile();
+      var chk = await new ExcelJS.Workbook().xlsx.load(await back.arrayBuffer());
+      var ws2 = (chk.worksheets || []).find(function (x) { return x.name === ws.name; });
+      var bad = [];
+      Object.keys(vals).forEach(function (c) {
+        var v = ws2 ? ws2.getCell(row, +c).value : null;
+        var got = (v && typeof v === 'object' && v.result !== undefined) ? v.result : v;
+        if (String(got) !== String(vals[c])) bad.push(ws2.getCell(row, +c).address + ' came back ' + got);
+      });
+      if (bad.length) why = bad.join(' · '); else wrote = true;
+    } catch (e) { why = e.message || String(e); }
+    if (wrote) say('lodStatus', '✓ ' + ws.name + ' · shift ' + p.shift + ' ' + fmtDate(p.date) + ' row ' + row + ' — written and read back from the file.\nMoisture Device: L1 ' + K + ' · L2 ' + L + ' · L3 ' + M + ' · Plodder ' + plod + '\nLOD% (OVEN): L1 ' + vals[5] + ' · L2 ' + vals[6] + ' · L3 ' + vals[7] + ' · Plodder ' + vals[4]);
+    else say('lodStatus', '⚠ The file did not keep the change' + (why ? ' (' + why + ')' : '') + ' — nothing was saved.', true);
+  }
+
+  function bind() {
+    if (!$('lodSec') || $('lodSec').__b) return;
+    $('lodSec').__b = true;
+    $('lodOpen').onclick = function () { readAnalysis().catch(function (e) { say('lodRead', '⚠ ' + e.message, true); }); };
+    $('lodWrite').onclick = function () { writeLod().catch(function (e) { say('lodStatus', '⚠ ' + e.message, true); }); };
+    ['lodT', 'lodPlod'].forEach(function (id) {
+      var el = $(id); if (!el) return;
+      var saved = sRead('lod_' + id, '');
+      if (saved !== '' && saved !== null) el.value = saved;
+      el.addEventListener('change', function () { sWrite('lod_' + id, el.value); });
+    });
+    showShift();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+  window.__lodShift = showShift;
+  window.__lodPrev = prevShift;
+})();
 
 (function initApp() {
   buildAllDOM();
