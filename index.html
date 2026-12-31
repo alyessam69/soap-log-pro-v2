@@ -82,6 +82,15 @@ nav .brand {
   font-weight: 700;
   font-size: 15px;
 }
+/* LOD panel: the whole fetched result, not a status line */
+  .lodhd { font-size: 12px; color: #234; margin: 6px 0 4px; }
+  .lodok { font-size: 12px; color: #0b6b3a; margin-top: 6px; font-weight: 600; }
+  .lodno { font-size: 12px; color: #a11; margin-top: 6px; font-weight: 600; }
+  table.lodtbl { width: 100%; border-collapse: collapse; font-size: 11.5px; margin: 4px 0; }
+  table.lodtbl th, table.lodtbl td { border: 1px solid #cfe0dc; padding: 3px 5px; text-align: left; vertical-align: top; }
+  table.lodtbl th { background: #eef6f4; font-weight: 700; color: #1b4a44; }
+  table.lodtbl td:first-child { white-space: nowrap; font-weight: 600; }
+  .msg table.lodtbl { color: #234; }
 nav .badge-v2 {
   background: var(--acc);
   color: var(--on);
@@ -948,7 +957,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test70</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test71</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -1108,14 +1117,28 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <details>
     <summary>🧪 LOD % Of Composite</summary>
     <div class="msg" id="lodShift"></div>
-    <button class="p" id="lodOpen" type="button">📂 Open the analysis workbook (read only)</button>
+    <button class="p" id="lodOpen" type="button" onclick="return window.__lodRead && window.__lodRead(event)">📂 Open the analysis workbook (read only)</button>
     <div class="msg" id="lodRead"></div>
-    <div class="setRow"><label>Saponification plodder — Moisture Device <input id="lodPlod" type="number" step="0.01" inputmode="decimal" placeholder="type it"></label></div>
+    <div class="setRow"><label>Saponification plodder — Moisture Device <input id="lodPlod" type="text" inputmode="decimal" placeholder="type it"></label></div>
     <div class="setRow">
-      <label>Minus tolerance (oven = device − this) <input id="lodT" type="number" step="0.01" inputmode="decimal" value="0.1"></label>
+      <label>Minus tolerance (oven = device − this) <input id="lodT" type="text" inputmode="decimal" placeholder="0.1"></label>
     </div>
-    <button class="p" id="lodWrite" type="button">✍️ Write into the LOD workbook</button>
+    <button class="p" id="lodWrite" type="button" onclick="return window.__lodWrite && window.__lodWrite(event)">✍️ Write into the LOD workbook</button>
     <div class="msg" id="lodStatus"></div>
+    <input type="file" id="lodFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+    <script>
+      /* If the tool below fails to load on a phone, the buttons must still say so. */
+      if (!window.__lodRead) window.__lodRead = function () {
+        var el = document.getElementById('lodRead');
+        if (el) { el.textContent = 'The LOD tool did not load on this page — close the app and open it again.'; el.className = 'msg no'; }
+        return false;
+      };
+      if (!window.__lodWrite) window.__lodWrite = function () {
+        var el = document.getElementById('lodStatus');
+        if (el) { el.textContent = 'The LOD tool did not load on this page — close the app and open it again.'; el.className = 'msg no'; }
+        return false;
+      };
+    </script>
   </details>
 </section>
 <div class="modal hidden" id="regionModal">
@@ -8214,9 +8237,18 @@ async function xlWrite(s) {
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var SH = [['A', 8 * 60 + 30, 15 * 60 + 30], ['B', 16 * 60 + 30, 23 * 60 + 30], ['C', 0 * 60 + 30, 7 * 60 + 30]];
-  var AVG = null, LOD_BYTES = null, LOD_NAME = '';
+  var AVG = null, AVGD = null, AVGFILE = '', LOD_BYTES = null, LOD_NAME = '';
 
   function two(n) { return (n < 10 ? '0' : '') + n; }
+  /* he types on an Arabic keyboard: ٠,١ is 0.1. Read both, always. */
+  function num(v) {
+    if (v === null || v === undefined) return NaN;
+    var t = String(v).replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+                       .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); })
+                       .replace(/[\u066B\u066C\u060C]/g, '.').replace(/,/g, '.').replace(/\s/g, '');
+    var n = parseFloat(t);
+    return isFinite(n) ? n : NaN;
+  }
   function fmtDate(dt) { return two(dt.getDate()) + '/' + two(dt.getMonth() + 1) + '/' + dt.getFullYear(); }
   /* the shift whose end is the most recent one before now, with its own date
      (the night shift C is dated the day before, the way the app already does) */
@@ -8251,7 +8283,57 @@ async function xlWrite(s) {
   }
   function sameDay(a, b) { return a && b && a.getUTCFullYear() === b.getUTCFullYear() && a.getUTCMonth() === b.getUTCMonth() && a.getUTCDate() === b.getUTCDate(); }
 
-  function say(id, txt, bad) { var el = $(id); if (!el) return; el.textContent = txt; el.className = 'msg' + (bad ? ' no' : ''); }
+  function say(id, txt, bad) { var el = $(id); if (!el) return; el.textContent = txt; el.className = bad ? 'msg no' : 'msg ok'; }
+  function esc(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function html(id, h, bad) { var el = $(id); if (!el) return; el.innerHTML = h; el.className = bad ? 'msg no' : 'msg ok'; }
+  function tbl(head, rows) {
+    var h = '<table class="lodtbl"><thead><tr>';
+    head.forEach(function (x) { h += '<th>' + esc(x) + '</th>'; });
+    h += '</tr></thead><tbody>';
+    rows.forEach(function (r) {
+      h += '<tr>';
+      r.forEach(function (c) { h += '<td>' + esc(c) + '</td>'; });
+      h += '</tr>';
+    });
+    return h + '</tbody></table>';
+  }
+  /* every cell this tool touches, in the order he reads the sheet */
+  var CELLS = [[10, 'Moisture · plodder (device)'], [4, 'LOD% · plodder (oven)'],
+               [11, 'Moisture · Line 1 (device)'], [5, 'LOD% · Line 1 (oven)'],
+               [12, 'Moisture · Line 2 (device)'], [6, 'LOD% · Line 2 (oven)'],
+               [13, 'Moisture · Line 3 (device)'], [7, 'LOD% · Line 3 (oven)']];
+
+  /* One way in for both actions: the browser/app picker when there is one, the
+     plain file input when there is not, and a sentence on screen either way —
+     a button that does nothing is the one thing he must never get. */
+  function pickFile(title) {
+    if (typeof window.showOpenFilePicker === 'function') {
+      var call = window.showOpenFilePicker({ types: [{ description: title, accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }], multiple: false })
+        .then(function (p) { return Array.isArray(p) ? p[0] : p; })
+        .catch(function (e) { if (e && e.name === 'AbortError') return null; throw e; });
+      /* a picker that never answers must not leave the screen silent */
+      var slow = setTimeout(function () {
+        var el = document.querySelector('#lodSec details, #lodSec');
+        var st = document.getElementById(title.indexOf('LOD') === 0 ? 'lodStatus' : 'lodRead');
+        if (st && !st.textContent.match(/Reading|Opening the LOD|✓|⚠/)) {
+          st.className = 'msg wn';
+          st.textContent = 'Still waiting for the app\'s picker… if nothing opened, press the button again.';
+        }
+      }, 30000);
+      return call.then(function (v) { clearTimeout(slow); return v; }, function (e) { clearTimeout(slow); throw e; });
+    }
+    return new Promise(function (res) {
+      var inp = $('lodFile');
+      if (!inp) { res(null); return; }
+      inp.value = '';
+      inp.onchange = function () { var f = inp.files && inp.files[0]; res(f ? { __plainFile: f, name: f.name } : null); };
+      inp.click();
+    });
+  }
+  function fileOf(handle) {
+    if (handle && handle.__plainFile) return Promise.resolve(handle.__plainFile);
+    return handle.getFile();
+  }
 
   function showShift() {
     var p = prevShift();
@@ -8261,20 +8343,20 @@ async function xlWrite(s) {
 
   /* ---------- 1. read the analysis workbook (never written) ---------- */
   async function readAnalysis() {
-    if (typeof window.showOpenFilePicker !== 'function') { say('lodRead', 'This browser has no file picker — use Chrome or the app.', true); return; }
-    var picked;
-    try { picked = await window.showOpenFilePicker({ types: [{ description: 'Excel workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }], multiple: false }); }
-    catch (e) { if (e && e.name === 'AbortError') return say('lodRead', 'Cancelled — nothing was read.'); say('lodRead', '⚠ ' + (e.message || e), true); return; }
-    var h = Array.isArray(picked) ? picked[0] : picked;
+    say('lodRead', 'Choose the analysis workbook…');
+    var h;
+    try { h = await pickFile('Analysis workbook'); }
+    catch (e) { say('lodRead', '⚠ Could not open the picker: ' + (e.message || e), true); return; }
+    if (!h) { say('lodRead', 'Cancelled — nothing was read.'); return; }
     say('lodRead', 'Reading the workbook…');
-    var f = await h.getFile();
+    var f = await fileOf(h);
     var ExcelJS = await xlEngine();
     var wb = await new ExcelJS.Workbook().xlsx.load(await f.arrayBuffer());
     var p = prevShift();
-    var out = {}, lines = [];
+    var out = {}, lines = [], detail = [];
     for (var n = 1; n <= 3; n++) {
       var ws = (wb.worksheets || []).find(function (w) { return new RegExp('^\\s*line\\s*' + n + '\\b', 'i').test(w.name); });
-      if (!ws) { out['l' + n] = null; lines.push('Line ' + n + ': no sheet'); continue; }
+      if (!ws) { out['l' + n] = null; detail.push(['Line ' + n, '—', '—', 'N/A', 'no sheet named "Line ' + n + '" in this workbook']); continue; }
       var vals = [], rows = 0;
       ws.eachRow({ includeEmpty: false }, function (row, rn) {
         var dv = ws.getCell(rn, 2).value, tv = ws.getCell(rn, 3).value, mv = ws.getCell(rn, 6).value;
@@ -8288,13 +8370,21 @@ async function xlWrite(s) {
         if (!isFinite(m)) return;
         vals.push(m); rows++;
       });
-      if (!vals.length) { out['l' + n] = null; lines.push('Line ' + n + ': N/A (no rows in ' + p.shift + ' ' + fmtDate(p.date) + ')'); continue; }
+      if (!vals.length) {
+        out['l' + n] = null;
+        detail.push(['Line ' + n, ws.name, '0', 'N/A', 'no row of shift ' + p.shift + ' dated ' + fmtDate(p.date)]);
+        continue;
+      }
       var avg = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
       out['l' + n] = Math.round(avg * 100) / 100;
-      lines.push('Line ' + n + ': ' + out['l' + n].toFixed(2) + '  (' + rows + ' row' + (rows > 1 ? 's' : '') + ', ' + ws.name + ')');
+      detail.push(['Line ' + n, ws.name, String(rows), out['l' + n].toFixed(2),
+                   vals.map(function (v) { return String(Math.round(v * 100) / 100); }).join(', ')]);
     }
     AVG = out;
-    say('lodRead', lines.join('\n'));
+    AVGD = detail;
+    AVGFILE = f.name || '';
+    var head = ['Line', 'Sheet', 'Rows', 'Moisture avg', 'Readings found (column F)'];
+    html('lodRead', '<div class="lodhd">Read from <b>' + esc(AVGFILE || 'the workbook') + '</b> · shift <b>' + p.shift + '</b> · ' + fmtDate(p.date) + '</div>' + tbl(head, detail));
   }
 
   /* ---------- 2. write the LOD workbook in place ---------- */
@@ -8302,19 +8392,19 @@ async function xlWrite(s) {
   async function writeLod() {
     var p = prevShift();
     if (!AVG) { say('lodStatus', 'Open the analysis workbook first — the moisture numbers come from it.', true); return; }
-    var plod = parseFloat(($('lodPlod') || {}).value);
-    var tol = parseFloat(($('lodT') || {}).value);
+    var plod = num(($('lodPlod') || {}).value);
+    var tol = num(($('lodT') || {}).value);
     if (!isFinite(plod)) { say('lodStatus', 'Type the Saponification plodder (Moisture Device) value first.', true); return; }
     if (!isFinite(tol)) tol = 0.1;
     var t = [tol, tol, tol], tp = tol;
-    if (typeof window.showOpenFilePicker !== 'function') { say('lodStatus', 'This browser has no file picker — use Chrome or the app.', true); return; }
-    var picked;
-    try { picked = await window.showOpenFilePicker({ types: [{ description: 'LOD workbook', accept: { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'] } }], multiple: false }); }
-    catch (e) { if (e && e.name === 'AbortError') return say('lodStatus', 'Cancelled — nothing was written.'); say('lodStatus', '⚠ ' + (e.message || e), true); return; }
-    var h = Array.isArray(picked) ? picked[0] : picked;
+    say('lodStatus', 'Choose the LOD workbook…');
+    var h;
+    try { h = await pickFile('LOD workbook'); }
+    catch (e) { say('lodStatus', '⚠ Could not open the picker: ' + (e.message || e), true); return; }
+    if (!h) { say('lodStatus', 'Cancelled — nothing was written.'); return; }
     if (h.requestPermission) { try { await h.requestPermission({ mode: 'readwrite' }); } catch (e) { } }
     say('lodStatus', 'Opening the LOD workbook…');
-    var f = await h.getFile();
+    var f = await fileOf(h);
     var original = await f.arrayBuffer();
     var ExcelJS = await xlEngine();
     var wb = await new ExcelJS.Workbook().xlsx.load(original.slice(0));
@@ -8377,8 +8467,23 @@ async function xlWrite(s) {
       already.push(ws.getCell(row, +c).address + '=' + cur);
       if (String(cur) !== String(vals[c])) same = false;
     });
-    if (already.length && !same) { say('lodStatus', '⚠ Row ' + row + ' (' + p.shift + ' ' + fmtDate(p.date) + ') already holds ' + already.join(', ') + ' — nothing was written.', true); return; }
-    if (already.length && same) { say('lodStatus', 'Row ' + row + ' already holds these numbers — nothing to change.'); return; }
+    var hd = '<div class="lodhd">' + esc(ws.name) + ' · shift <b>' + p.shift + '</b> · ' + fmtDate(p.date) + ' · row <b>' + row + '</b> · tolerance ' + tp + '</div>';
+    if (already.length && !same) {
+      var rowsEx = CELLS.map(function (c) {
+        var v = ws.getCell(row, c[0]).value;
+        var cur = (v && typeof v === 'object' && v.result !== undefined) ? v.result : v;
+        return [ws.getCell(row, c[0]).address, c[1], (cur === null || cur === undefined || cur === '') ? 'empty' : String(cur), String(vals[c[0]])];
+      });
+      html('lodStatus', hd + tbl(['Cell', 'What', 'Already in the row', 'This shift would be'], rowsEx) +
+        '<div class="lodno">Nothing was written — the row already holds other numbers.</div>', true);
+      return;
+    }
+    if (already.length && same) {
+      var rowsSame = CELLS.map(function (c) { return [ws.getCell(row, c[0]).address, c[1], String(vals[c[0]]), 'already there']; });
+      html('lodStatus', hd + tbl(['Cell', 'What', 'Value', 'State'], rowsSame) +
+        '<div class="lodhd">Row ' + row + ' already holds exactly these numbers — nothing to change.</div>');
+      return;
+    }
     window.__xlpatch.begin();
     if (target.newBlock) {
       var bcell = ws.getCell(target.blockFirst, 2);
@@ -8390,30 +8495,64 @@ async function xlWrite(s) {
     var cnt = Object.keys(bySheet).reduce(function (n, k) { return n + bySheet[k].writes.length; }, 0);
     if (!cnt) { say('lodStatus', '⚠ Nothing could be placed in this workbook.', true); return; }
     var out = await window.__xlpatch.write(original, bySheet);
-    say('lodStatus', 'Writing into ' + (h.name || 'the workbook') + '…');
-    var wrote = false, why = '';
+    var rowsPlan = CELLS.map(function (c) { return [ws.getCell(row, c[0]).address, c[1], String(vals[c[0]]), '…']; });
+    html('lodStatus', hd + tbl(['Cell', 'What', 'Value', 'Read back'], rowsPlan) +
+      '<div class="lodhd">Writing into ' + esc(h.name || 'the workbook') + '…</div>');
+    var wrote = false, why = '', backGot = null;
+    if (!h.createWritable) {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(out.blob); a.download = (h.name || 'LOD.xlsx');
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 8000);
+      say('lodStatus', '⬇️ This browser cannot write into the file, so the updated copy was saved: replace your workbook with it.', true);
+      return;
+    }
     try {
       var w = await h.createWritable(); await w.write(out.blob); await w.close();
       var back = await h.getFile();
       var chk = await new ExcelJS.Workbook().xlsx.load(await back.arrayBuffer());
       var ws2 = (chk.worksheets || []).find(function (x) { return x.name === ws.name; });
       var bad = [];
+      backGot = {};
       Object.keys(vals).forEach(function (c) {
         var v = ws2 ? ws2.getCell(row, +c).value : null;
         var got = (v && typeof v === 'object' && v.result !== undefined) ? v.result : v;
+        backGot[c] = got;
         if (String(got) !== String(vals[c])) bad.push(ws2.getCell(row, +c).address + ' came back ' + got);
       });
       if (bad.length) why = bad.join(' · '); else wrote = true;
     } catch (e) { why = e.message || String(e); }
-    if (wrote) say('lodStatus', '✓ ' + ws.name + ' · shift ' + p.shift + ' ' + fmtDate(p.date) + ' row ' + row + ' — written and read back from the file.\nMoisture Device: L1 ' + K + ' · L2 ' + L + ' · L3 ' + M + ' · Plodder ' + plod + '\nLOD% (OVEN): L1 ' + vals[5] + ' · L2 ' + vals[6] + ' · L3 ' + vals[7] + ' · Plodder ' + vals[4]);
-    else say('lodStatus', '⚠ The file did not keep the change' + (why ? ' (' + why + ')' : '') + ' — nothing was saved.', true);
+    var rowsBack = CELLS.map(function (c) {
+      var got = '—';
+      if (typeof backGot === 'object' && backGot && Object.prototype.hasOwnProperty.call(backGot, c[0])) got = String(backGot[c[0]]);
+      return [ws.getCell(row, c[0]).address, c[1], String(vals[c[0]]), got];
+    });
+    if (wrote) {
+      html('lodStatus', hd + tbl(['Cell', 'What', 'Value written', 'Read back from the saved file'], rowsBack) +
+        '<div class="lodok">✓ Written into ' + esc(h.name || 'the workbook') + ' and read back: all ' + CELLS.length + ' cells match.</div>');
+    } else {
+      html('lodStatus', hd + tbl(['Cell', 'What', 'Value written', 'Read back from the saved file'], rowsBack) +
+        '<div class="lodno">⚠ Step: ' + (backGot ? 'read-back of the saved file' : 'saving the file') + ' — ' +
+        (why ? esc(why) : 'the file did not keep the change') + '. Nothing was saved.</div>', true);
+    }
   }
 
+  window.__lodRead = function (ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    say('lodRead', 'Opening the file picker…');
+    readAnalysis().catch(function (e) { say('lodRead', '⚠ ' + (e && e.message ? e.message : e), true); });
+    return false;
+  };
+  window.__lodWrite = function (ev) {
+    if (ev && ev.preventDefault) ev.preventDefault();
+    say('lodStatus', 'Opening the file picker…');
+    writeLod().catch(function (e) { say('lodStatus', '⚠ ' + (e && e.message ? e.message : e), true); });
+    return false;
+  };
   function bind() {
-    if (!$('lodSec') || $('lodSec').__b) return;
-    $('lodSec').__b = true;
-    $('lodOpen').onclick = function () { readAnalysis().catch(function (e) { say('lodRead', '⚠ ' + e.message, true); }); };
-    $('lodWrite').onclick = function () { writeLod().catch(function (e) { say('lodStatus', '⚠ ' + e.message, true); }); };
+    if (!$('lodSec')) return;
+    $('lodOpen').onclick = window.__lodRead;
+    $('lodWrite').onclick = window.__lodWrite;
     ['lodT', 'lodPlod'].forEach(function (id) {
       var el = $(id); if (!el) return;
       var saved = sRead('lod_' + id, '');
@@ -8423,6 +8562,8 @@ async function xlWrite(s) {
     showShift();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+  window.addEventListener('load', bind);            /* whatever the load order, the buttons end up wired */
+  setTimeout(bind, 1200);
   window.__lodShift = showShift;
   window.__lodPrev = prevShift;
 })();
