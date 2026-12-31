@@ -968,7 +968,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test74</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test75</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -3592,6 +3592,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     }
     return null;
   }
+  /* A formula cell keeps its <f>; only its cached result is replaced, so Excel
+     shows the number for the values we just injected instead of the old #DIV/0!. */
+  function bagSetCached(xml, map) {
+    Object.keys(map).forEach(function (ref) {
+      var v = map[ref];
+      if (v === null || v === undefined || !isFinite(Number(v))) return;
+      var re = new RegExp('<c r="' + ref + '"([^>]*)>([\\s\\S]*?)</c>');
+      xml = xml.replace(re, function (m, attrs, inner) {
+        attrs = attrs.replace(/\s*t="[^"]*"/g, '');
+        var f = (inner.match(/<f[\\s\\S]*?(?:\/>|>[\\s\\S]*?<\/f)>/) || [''])[0];
+        if (!f) return m;                        /* not a formula cell: leave it alone */
+        return '<c r="' + ref + '"' + attrs + '>' + f + '<v>' + Number(v) + '</v></c>';
+      });
+    });
+    return xml;
+  }
   async function bagWriteWorkbook(original, bySheet) {
     var list = await bagZipRead(original);
     var wbXml = await bagZipText(list, 'xl/workbook.xml');
@@ -3609,7 +3625,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       if (!xml) throw new Error('the sheet "' + sheetName + '" is not in this workbook');
       var styleMap = bagXlStyleMap(xml), slaves = bagXlMergeMasters(xml);
       var patched = bagPatchSheet(xml, plan.writes, styleMap, slaves, plan.tmplRow, { merges: plan.merges || [] });
-      replace[part] = new TextEncoder().encode(patched.xml);
+      var outXml = plan.cached ? bagSetCached(patched.xml, plan.cached) : patched.xml;
+      replace[part] = new TextEncoder().encode(outXml);
       if (patched.skipped) notes.push(patched.skipped + ' cell(s) sat inside a merged range and were left alone');
     }
     /* Excel keeps the cached results of the formula cells it already has, and the
@@ -8654,6 +8671,31 @@ async function xlWrite(s) {
     }
     Object.keys(vals).forEach(function (c) { var cell = ws.getCell(row, +c); cell.value = vals[c]; window.__xlpatch.touch(cell); });
     var bySheet = window.__xlpatch.end({});
+    /* the row keeps its formulas; we only refresh their cached results so the file
+       shows Ave and Daily Ave for the numbers we just put in, even before Excel
+       recalculates (and fullCalcOnLoad makes it recalculate anyway) */
+    var blk = null;
+    for (var bi = 0; bi < blocks.length; bi++) { if (blocks[bi].rows[p.shift] === row) { blk = blocks[bi]; break; } }
+    var blockRows = blk ? ['A', 'B', 'C'].map(function (k) { return blk.rows[k]; }).filter(Boolean) : [row];
+    var cached = {}, aves = [];
+    blockRows.forEach(function (rr) {
+      var nums = [5, 6, 7].map(function (c) {
+        var v = (rr === row) ? vals[c] : ws.getCell(rr, c).value;
+        if (v && typeof v === 'object' && v.result !== undefined) v = v.result;
+        var n = (typeof v === 'number') ? v : num(v);
+        return isFinite(n) ? n : null;
+      }).filter(function (v) { return v !== null; });
+      if (nums.length) {
+        var ave = nums.reduce(function (a, b) { return a + b; }, 0) / nums.length;
+        cached['H' + rr] = ave;
+        aves.push(ave);
+      }
+    });
+    if (aves.length) {
+      var daily = aves.reduce(function (a, b) { return a + b; }, 0) / aves.length;
+      blockRows.forEach(function (rr) { cached['I' + rr] = daily; });
+    }
+    Object.keys(bySheet).forEach(function (nm) { bySheet[nm].cached = cached; });
     var cnt = Object.keys(bySheet).reduce(function (n, k) { return n + bySheet[k].writes.length; }, 0);
     if (!cnt) { say('lodStatus', '⚠ Nothing could be placed in this workbook.', true); return; }
     var out = await window.__xlpatch.write(original, bySheet);
