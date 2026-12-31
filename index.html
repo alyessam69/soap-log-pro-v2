@@ -968,7 +968,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test77</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test78</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -8957,10 +8957,38 @@ async function xlWrite(s) {
     var info = await lodSheetRows(bytes);
     return lodSheetCanvas('LOD % Of Composite', info.dateLabel, info.rows, { mergeDaily: true });
   }
+  /* the shift picture is his own card, exactly: a grey "Shift B" bar, the blue
+     LOD% (OVEN) band with its four headers and their numbers, then the peach
+     Moisture Device band the same way — no Date column, no Shift column, and
+     no Ave or Daily Ave, because his card has none */
+  var LODCARD = [232, 132, 132, 132];
+  var LODCARDHDR = ['Saponification Plodder', 'Line 1', 'Line 2', 'Line 3'];
+  function lodCardCanvas(shift, row) {
+    var pad = 10;
+    var full = LODCARD.reduce(function (a, b) { return a + b; }, 0);
+    var W = pad * 2 + full;
+    var H = pad * 2 + 46 + 34 + 40 + 42 + 34 + 40 + 42;
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var g = cv.getContext('2d');
+    lodDrawBase(g, W, H);
+    var x0 = pad, y = pad, x, i;
+    lodCell(g, x0, y, full, 46, 'Shift ' + shift, { fill: '#d9d9d9', bold: 1, size: 24 }); y += 46;
+    lodCell(g, x0, y, full, 34, 'LOD% (OVEN)', { fill: '#c6d9f0', bold: 1, size: 20 }); y += 34;
+    for (x = x0, i = 0; i < 4; i++) { lodCell(g, x, y, LODCARD[i], 40, LODCARDHDR[i], { fill: '#fff', bold: 1, size: 16 }); x += LODCARD[i]; }
+    y += 40;
+    for (x = x0, i = 0; i < 4; i++) { lodCell(g, x, y, LODCARD[i], 42, row.oven[i], { fill: '#dbe9f7', bold: 1, size: 18 }); x += LODCARD[i]; }
+    y += 42;
+    lodCell(g, x0, y, full, 34, 'Moisture Device', { fill: '#fce4d6', bold: 1, size: 20 }); y += 34;
+    for (x = x0, i = 0; i < 4; i++) { lodCell(g, x, y, LODCARD[i], 40, LODCARDHDR[i], { fill: '#fff', bold: 1, size: 16 }); x += LODCARD[i]; }
+    y += 40;
+    for (x = x0, i = 0; i < 4; i++) { lodCell(g, x, y, LODCARD[i], 42, row.dev[i], { fill: '#fdf1ea', bold: 1, size: 18 }); x += LODCARD[i]; }
+    return cv;
+  }
   async function buildShiftCanvas(bytes) {
     var info = await lodSheetRows(bytes);
     var row = info.rows.filter(function (r) { return r.shift === info.shift; })[0] || info.rows[0];
-    return lodSheetCanvas('Shift ' + row.shift + '  ·  ' + info.dateLabel, info.dateLabel, [row], { mergeDaily: false });
+    return lodCardCanvas(row.shift, row);
   }
   async function sharePng(cv, fileName, okText) {
     var blob = await new Promise(function (r) { cv.toBlob(r, 'image/png'); });
