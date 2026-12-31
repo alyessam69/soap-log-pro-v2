@@ -968,7 +968,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test73</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test74</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -1125,7 +1125,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     </details>
   </section>
 <section id="lodSec">
-  <details>
+  <details open>
     <summary>🧪 LOD % Of Composite</summary>
     <div class="msg" id="lodShift"></div>
     <button class="p" id="lodOpen" type="button" onclick="return window.__lodRead && window.__lodRead(event)">📂 Open the analysis workbook (read only)</button>
@@ -1152,6 +1152,13 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
       <label><input id="lodO3" type="text" inputmode="decimal" placeholder=""></label>
     </div>
     <button class="p" id="lodWrite" type="button" onclick="return window.__lodWrite && window.__lodWrite(event)">✍️ Write into the LOD workbook</button>
+    <div class="btns" style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap">
+      <button class="p" id="lodShare" type="button" style="flex:1 1 100%">🖼️ Share the shift PNG</button>
+      <button class="p" id="lodShareDay" type="button" style="flex:1 1 100%">🖼️ Share the day table PNG</button>
+      <button class="g" id="lodSave" type="button" style="flex:1 1 40%">Save all</button>
+      <button class="g" id="lodClear" type="button" style="flex:1 1 40%">Clear all</button>
+    </div>
+    <div class="msg" id="lodNote"></div>
     <div class="msg" id="lodStatus"></div>
     <input type="file" id="lodFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
     <script>
@@ -3605,6 +3612,19 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
       replace[part] = new TextEncoder().encode(patched.xml);
       if (patched.skipped) notes.push(patched.skipped + ' cell(s) sat inside a merged range and were left alone');
     }
+    /* Excel keeps the cached results of the formula cells it already has, and the
+       empty rows of his sheet carry a cached #DIV/0!. Ask it to recalculate on open
+       so Ave and Daily Ave show the numbers we just wrote. */
+    var newWb = wbXml;
+    if (/<calcPr\b[^>]*\/>/.test(newWb)) {
+      newWb = newWb.replace(/<calcPr\b[^>]*\/>/, function (m) {
+        var attrs = m.replace(/^<calcPr/, '').replace(/\/>$/, '').replace(/\s*fullCalcOnLoad="[^"]*"/g, '');
+        return '<calcPr' + attrs + ' fullCalcOnLoad="1"/>';
+      });
+    } else {
+      newWb = newWb.replace('</workbook>', '<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>');
+    }
+    replace['xl/workbook.xml'] = new TextEncoder().encode(newWb);
     return { blob: await bagZipWrite(list, replace), notes: notes };
   }
   /* the shift page lives in another closure of this page: it reaches the patcher
@@ -8405,6 +8425,13 @@ async function xlWrite(s) {
   }
   window.__lodRecalc = recalcOven;
   window.__lodSnap = function () { return JSON.stringify(LODV); };
+  window.__lodDayForTest = async function (b64) {
+    var bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    var cv = await buildDayCanvas(u8.buffer);
+    return cv.toDataURL('image/png');
+  };
+  window.__lodCanvasForTest = function () { var p = prevShift(); return lodCanvas(p, [cellText('lodOp'), cellText('lodO1'), cellText('lodO2'), cellText('lodO3')], [cellText('lodDp'), cellText('lodD1'), cellText('lodD2'), cellText('lodD3')]); };
   window.__lodNum = num;
   window.__lodDbg = function () { return { dp: ($('lodDp') || {}).value, n: num(($('lodDp') || {}).value), same: $('lodDp') === document.getElementById('lodDp') }; };
   /* the boxes are remembered here, not only in the DOM: if the app rebuilds the
@@ -8412,6 +8439,7 @@ async function xlWrite(s) {
   var LODV = {}, LODN = {};
   function remember(el) {
     if (!el || !el.id || !/^lod[DOT]/.test(el.id)) return;
+    if (!el.value) return;               /* an empty box never erases a number he typed */
     LODV[el.id] = el.value;
     LODN[el.id] = el;
     try { sWrite('lod_' + el.id, el.value); } catch (e) { }
@@ -8421,7 +8449,10 @@ async function xlWrite(s) {
       recalcOven();
     }
   }
+  var ALLBOX = ['lodTp', 'lodT1', 'lodT2', 'lodT3', 'lodDp', 'lodD1', 'lodD2', 'lodD3', 'lodOp', 'lodO1', 'lodO2', 'lodO3'];
   function restore() {
+    /* whatever is in a box is remembered; a box the app rebuilt is filled again */
+    ALLBOX.forEach(function (id) { var el = $(id); if (el && el.value) { LODV[id] = el.value; LODN[id] = el; } });
     Object.keys(LODV).forEach(function (id) {
       var el = $(id);
       if (!el) return;
@@ -8639,7 +8670,9 @@ async function xlWrite(s) {
     try {
       var w = await h.createWritable(); await w.write(out.blob); await w.close();
       var back = await h.getFile();
-      var chk = await new ExcelJS.Workbook().xlsx.load(await back.arrayBuffer());
+      var backBytes = await back.arrayBuffer();
+      LOD_BYTES = backBytes; LOD_NAME = h.name || '';
+      var chk = await new ExcelJS.Workbook().xlsx.load(backBytes.slice(0));
       var ws2 = (chk.worksheets || []).find(function (x) { return x.name === ws.name; });
       var bad = [];
       backGot = {};
@@ -8653,6 +8686,177 @@ async function xlWrite(s) {
     } catch (e) { why = e.message || String(e); }
     if (wrote) say('lodStatus', '✓ Written · ' + where + ' — read back from the saved file.');
     else say('lodStatus', '⚠ Not written · step: ' + (backGot ? 'read-back of the saved file' : 'saving the file') + (why ? ' · ' + why : '') + '.', true);
+  }
+
+  /* ---------- 5. the shift as one PNG, laid out like his sheet ---------- */
+  function lodCanvas(p, oven, dev) {
+    var cols = [230, 150, 150, 150], W = cols.reduce(function (a, c) { return a + c; }, 0), rh = 44;
+    var sc = 2, cv = document.createElement('canvas');
+    cv.width = (W + 2) * sc; cv.height = (rh * 7 + 2) * sc;
+    var g = cv.getContext('2d');
+    g.scale(sc, sc);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W + 2, rh * 7 + 2);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    function cell(x, y, w, t, fill, bold) {
+      if (fill) { g.fillStyle = fill; g.fillRect(x + 0.5, y + 0.5, w, rh); }
+      g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w, rh);
+      g.fillStyle = '#000';
+      g.font = (bold ? 'bold ' : '') + '17px Calibri, "Segoe UI", Arial';
+      var text = String(t == null ? '' : t), tw = g.measureText(text).width;
+      if (tw > w - 12) g.font = (bold ? 'bold ' : '') + (17 * (w - 12) / tw) + 'px Calibri, "Segoe UI", Arial';
+      g.fillText(text, x + w / 2 + 0.5, y + rh / 2 + 1);
+    }
+    var head = ['Saponification Plodder', 'Line 1', 'Line 2', 'Line 3'];
+    cell(0, 0, W, 'Shift ' + p.shift, '#d9d9d9', 1);
+    cell(0, rh, W, 'LOD% (OVEN)', '#cfe2f3', 1);
+    var x = 0; head.forEach(function (t, i) { cell(x, rh * 2, cols[i], t, '#fff', 1); x += cols[i]; });
+    x = 0; oven.forEach(function (t, i) { cell(x, rh * 3, cols[i], t, '#dbe9f7', 1); x += cols[i]; });
+    cell(0, rh * 4, W, 'Moisture Device', '#fbe5d6', 1);
+    x = 0; head.forEach(function (t, i) { cell(x, rh * 5, cols[i], t, '#fff', 1); x += cols[i]; });
+    x = 0; dev.forEach(function (t, i) { cell(x, rh * 6, cols[i], t, '#fdf1ea', 1); x += cols[i]; });
+    return cv;
+  }
+  function cellText(id, fallback) {
+    var el = $(id), v = (el && el.value) || LODV[id] || '';
+    if (String(v).trim() === '') return (fallback === undefined ? 'N/A' : fallback);
+    var n = num(v);
+    return isFinite(n) ? String(n) : String(v);
+  }
+  /* the day table: the three shift rows of that date, straight out of the workbook */
+  function lodDayCanvas(dateLabel, rows) {
+    var cols = [105, 55, 150, 85, 85, 85, 80, 95, 150, 85, 85, 85];
+    var W = cols.reduce(function (a, c) { return a + c; }, 0), rh = 40;
+    var sc = 2, cv = document.createElement('canvas');
+    cv.width = (W + 2) * sc; cv.height = (rh * 6 + 2) * sc;
+    var g = cv.getContext('2d');
+    g.scale(sc, sc);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W + 2, rh * 6 + 2);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    function box(x, y, w, t, fill, bold, size) {
+      if (fill) { g.fillStyle = fill; g.fillRect(x + 0.5, y + 0.5, w, rh); }
+      g.strokeStyle = '#000'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, w, rh);
+      g.fillStyle = '#000';
+      g.font = (bold ? 'bold ' : '') + (size || 16) + 'px Calibri, "Segoe UI", Arial';
+      var text = String(t == null ? '' : t), tw = g.measureText(text).width;
+      if (tw > w - 10) g.font = (bold ? 'bold ' : '') + ((size || 16) * (w - 10) / tw) + 'px Calibri, "Segoe UI", Arial';
+      g.fillText(text, x + w / 2 + 0.5, y + rh / 2 + 1);
+    }
+    box(0, 0, W, 'LOD % Of Composite', '#d9d9d9', 1, 22);
+    var x = 0;
+    box(0, rh, cols[0], 'Date', '#f2f2f2', 1);
+    box(cols[0], rh, cols[1], 'Shift', '#f2f2f2', 1);
+    var ovenW = cols[2] + cols[3] + cols[4] + cols[5] + cols[6] + cols[7];
+    box(cols[0] + cols[1], rh, ovenW, 'oven', '#cfe2f3', 1);
+    var devW = cols[8] + cols[9] + cols[10] + cols[11];
+    box(cols[0] + cols[1] + ovenW, rh, devW, 'Moisture Device', '#fbe5d6', 1);
+    x = 0;
+    var hdr = ['', '', 'Saponification plodder', 'Line 1', 'Line 2', 'Line 3', 'Ave', 'Daily Ave', 'Saponification plodder', 'Line 1', 'Line 2', 'Line 3'];
+    hdr.forEach(function (t, i) { box(x, rh * 2, cols[i], t, '#fff', 1, 15); x += cols[i]; });
+    rows.forEach(function (r, k) {
+      var y = rh * (3 + k);
+      x = 0;
+      box(x, y, cols[0], k === 0 ? dateLabel : '', '#fff'); x += cols[0];
+      box(x, y, cols[1], r.shift, '#fff', 1); x += cols[1];
+      r.oven.forEach(function (t, i) { box(x, y, cols[2 + i], t, '#dbe9f7', 1); x += cols[2 + i]; });
+      r.dev.forEach(function (t, i) { box(x, y, cols[8 + i], t, '#fdf1ea', 1); x += cols[8 + i]; });
+    });
+    return cv;
+  }
+  function lodNumOrText(v) {
+    if (v === null || v === undefined || String(v).trim() === '') return 'N/A';
+    if (typeof v === 'object' && v.result !== undefined) v = v.result;
+    if (typeof v === 'number') return String(Math.round(v * 100) / 100);
+    var n = num(v);
+    return isFinite(n) ? String(Math.round(n * 100) / 100) : String(v);
+  }
+  async function buildDayCanvas(bytes) {
+    var p = prevShift();
+    var ExcelJS = await xlEngine();
+    var wb = await new ExcelJS.Workbook().xlsx.load(bytes.slice(0));
+    var want = monthName(p.date);
+    var ws = (wb.worksheets || []).find(function (w) { return w.name.trim() === want; }) ||
+             (wb.worksheets || []).slice().reverse().find(function (w) { return /\d{2}-\d{4}/.test(w.name); });
+    if (!ws) { say('lodNote', '⚠ No month sheet for ' + want + '.', true); return; }
+    var blocks = [], cur = null;
+    for (var r = 5; r <= (ws.rowCount || 0); r++) {
+      var cv2 = String(ws.getCell(r, 3).value == null ? '' : ws.getCell(r, 3).value).trim().toUpperCase();
+      if (['A', 'B', 'C'].indexOf(cv2) < 0) { cur = null; continue; }
+      if (!cur || cv2 === 'A') { cur = { first: r, date: null, rows: {} }; blocks.push(cur); }
+      cur.rows[cv2] = r;
+      var dt = cellDate(ws.getCell(cur.first, 2).value);
+      if (dt) cur.date = dt;
+    }
+    var block = null;
+    blocks.forEach(function (b) { if (b.date && sameDay(b.date, p.date)) block = b; });
+    if (!block) { say('lodNote', '⚠ No A/B/C block for ' + fmtDate(p.date) + ' in ' + ws.name + '.', true); return; }
+    var rows = ['A', 'B', 'C'].map(function (sh) {
+      var rr = block.rows[sh];
+      if (!rr) return { shift: sh, oven: ['', '', '', '', '', ''], dev: ['', '', '', ''] };
+      var oven = [4, 5, 6, 7, 8, 9].map(function (c) { return lodNumOrText(ws.getCell(rr, c).value); });
+      var dev = [10, 11, 12, 13].map(function (c) { return lodNumOrText(ws.getCell(rr, c).value); });
+      return { shift: sh, oven: oven, dev: dev };
+    });
+    /* Ave and Daily Ave are formulas: use the file's number, else work them out */
+    rows.forEach(function (row) {
+      var vals = [row.oven[1], row.oven[2], row.oven[3]].map(Number).filter(function (v) { return isFinite(v); });
+      if (row.oven[4] === 'N/A' || !isFinite(Number(row.oven[4]))) row.oven[4] = vals.length ? String(Math.round(vals.reduce(function (a, b) { return a + b; }, 0) / vals.length * 100) / 100) : 'N/A';
+    });
+    var aves = rows.map(function (r) { return Number(r.oven[4]); }).filter(function (v) { return isFinite(v); });
+    var daily = aves.length ? String(Math.round(aves.reduce(function (a, b) { return a + b; }, 0) / aves.length * 100) / 100) : 'N/A';
+    rows.forEach(function (r) { if (!isFinite(Number(r.oven[5])) || r.oven[5] === 'N/A') r.oven[5] = daily; });
+    return lodDayCanvas(fmtDate(p.date), rows);
+  }
+
+  async function shareDayPng() {
+    var p = prevShift();
+    var bytes = LOD_BYTES;
+    if (!bytes) {
+      say('lodNote', 'Choose the LOD workbook for the day table…');
+      var h;
+      try { h = await pickFile('LOD workbook'); } catch (e) { say('lodNote', '⚠ ' + (e.message || e), true); return; }
+      if (!h) { say('lodNote', 'Cancelled.'); return; }
+      var f = await fileOf(h);
+      bytes = await f.arrayBuffer();
+      LOD_BYTES = bytes; LOD_NAME = h.name || '';
+    }
+    var cv = await buildDayCanvas(bytes);
+    var blob = await new Promise(function (res) { cv.toBlob(res, 'image/png'); });
+    if (!blob) { say('lodNote', '⚠ Could not make the picture.', true); return; }
+    var fileName = 'LOD_Day_' + two(p.date.getDate()) + '-' + two(p.date.getMonth() + 1) + '-' + p.date.getFullYear() + '.png';
+    try {
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [new File([blob], fileName, { type: 'image/png' })] })) {
+        await navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })], title: 'LOD ' + fmtDate(p.date) });
+        say('lodNote', '✓ Shared the day table.');
+        return;
+      }
+    } catch (e) { if (e && e.name === 'AbortError') { say('lodNote', 'Cancelled.'); return; } }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 8000);
+    say('lodNote', '✓ Saved the day table PNG.');
+  }
+
+  async function shareLodPng() {
+    var p = prevShift();
+    var ov = [cellText('lodOp'), cellText('lodO1'), cellText('lodO2'), cellText('lodO3')];
+    var dv = [cellText('lodDp'), cellText('lodD1'), cellText('lodD2'), cellText('lodD3')];
+    var cv = lodCanvas(p, ov, dv);
+    var blob = await new Promise(function (r) { cv.toBlob(r, 'image/png'); });
+    if (!blob) { say('lodNote', '⚠ Could not make the picture.', true); return; }
+    var fileName = 'LOD_Shift' + p.shift + '_' + two(p.date.getDate()) + '-' + two(p.date.getMonth() + 1) + '-' + p.date.getFullYear() + '.png';
+    try {
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [new File([blob], fileName, { type: 'image/png' })] })) {
+        await navigator.share({ files: [new File([blob], fileName, { type: 'image/png' })], title: 'LOD Shift ' + p.shift });
+        say('lodNote', '✓ Shared · shift ' + p.shift);
+        return;
+      }
+    } catch (e) { if (e && e.name === 'AbortError') { say('lodNote', 'Cancelled.'); return; } }
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 8000);
+    say('lodNote', '✓ Saved the PNG · shift ' + p.shift);
   }
 
   window.__lodRead = function (ev) {
@@ -8681,6 +8885,29 @@ async function xlWrite(s) {
     });
     recalcOven();
     showShift();
+    var d = document.querySelector('#lodSec details');
+    if (d) d.open = true;                       /* the section stays open on the Bag page */
+    var sh = $('lodShare'), sv = $('lodSave'), cl = $('lodClear');
+    if (sh) sh.onclick = function () { say('lodNote', 'Making the picture…'); shareLodPng().catch(function (e) { say('lodNote', '⚠ ' + (e.message || e), true); }); };
+    var sd = $('lodShareDay');
+    if (sd) sd.onclick = function () { say('lodNote', 'Making the day table…'); shareDayPng().catch(function (e) { say('lodNote', '⚠ ' + (e.message || e), true); }); };
+    if (sv) sv.onclick = function () {
+      ['lodTp', 'lodT1', 'lodT2', 'lodT3', 'lodDp', 'lodD1', 'lodD2', 'lodD3', 'lodOp', 'lodO1', 'lodO2', 'lodO3'].forEach(function (id) {
+        var el = $(id); if (el) { LODV[id] = el.value; LODN[id] = el; try { sWrite('lod_' + id, el.value); } catch (e) { } }
+      });
+      say('lodNote', '✓ Saved on this phone.');
+    };
+    if (cl) cl.onclick = function () {
+      if (!confirm('Clear the LOD numbers on this phone? The workbooks are not touched.')) return;
+      ['lodTp', 'lodT1', 'lodT2', 'lodT3', 'lodDp', 'lodD1', 'lodD2', 'lodD3', 'lodOp', 'lodO1', 'lodO2', 'lodO3'].forEach(function (id) {
+        var el = $(id); if (el) el.value = '';
+        delete LODV[id];
+        try { sWrite('lod_' + id, ''); } catch (e) { }
+      });
+      ['lodTp', 'lodT1', 'lodT2', 'lodT3'].forEach(function (id) { var el = $(id); if (el) { el.value = '0.1'; LODV[id] = '0.1'; } });
+      AVG = null;
+      say('lodNote', 'Cleared.');
+    };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
   window.addEventListener('load', bind);            /* whatever the load order, the buttons end up wired */
