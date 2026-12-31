@@ -1025,8 +1025,14 @@ async function excel(k,forceDownload){
  try{
   const goal=parseFloat($('q-'+k).value);if(!goal)return alert('Enter the QDI value');
   if((goal<C.r[0]||goal>C.r[1])&&!confirm('Value is out of range. Continue?'))return;
+  let h=null;
+  if(!forceDownload&&typeof window.showOpenFilePicker==='function'){
+   step('choose the Excel file');
+   try{const p=await window.showOpenFilePicker({types:[{description:'Excel workbook',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}],multiple:false});h=Array.isArray(p)?p[0]:p}
+   catch(e){if(e&&e.name==='AbortError')return out('Cancelled — nothing was written');h=null}
+   if(h){try{await h.requestPermission?.({mode:'readwrite'})}catch(e){}}
+  }
   step('reading the Excel file');
-  const h=forceDownload?null:await getHandle(k);
   let file=null;
   if(h){try{const f=await h.getFile();file={name:f.name||h.name||'workbook.xlsx',data:await f.arrayBuffer()}}catch(e){file=null}}
   if(!file)file=await get(k);
@@ -1122,7 +1128,7 @@ async function word(){
  block(/^\s*Line \d\s*:.*QDI/,(p,k)=>{span(p,/QDI\s*([\d.]+)/,(+$('q-'+k).value).toFixed(1));span(p,/\((.*)\)/,$('d-'+k).value);span(p,/:\s*([^:]*?)\s*:\s*QDI/,$('b-'+k).value);span(p,/Line (\d)/,k[1])});
  const month=new Date(y,mo-1,d).toLocaleString('en',{month:'short'});
  ps.forEach(p=>{span(p,/(\d{1,2}, [A-Za-z]{3}, \d{4})/,`${+d}, ${month}, ${y}`);span(p,/(Ali Essam)/,$('qe').value);span(p,/(M\. Saleh)/,$('pe').value)});
- z.file('word/document.xml',str(doc));save(await z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),`Quality_daily_Soap_Meeting_${d}-${mo}-${y}.docx`)}
+ z.file('word/document.xml',str(doc));save(await z.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),`Quality daily Soap Meeting ${d}-${mo}-${y}.docx`)}
 const run=fn=>()=>fn().catch(e=>alert(e.message));for(const k in CFG){$('x-'+k).onclick=run(()=>excel(k));$('c-'+k).onclick=run(()=>excel(k,true))}$('word').onclick=run(word);
 
 const fields=()=>[...document.querySelectorAll('.dr-page input:not([type=file]):not([type=date])')];
