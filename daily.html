@@ -921,17 +921,63 @@ label.btn {
 <script src="vendor/jszip.min.js"></script><script>
 const $=i=>document.getElementById(i),CFG={L1:{t:'L3',r:[6.8,7.8],brand:'',gm:'110',def:''},L2:{t:'L3',r:[6.8,7.8],brand:'Savannah Classic',gm:'110',def:'Cracking, Fringe, Shavings on Tablet'},L3:{t:'J9',r:[3.8,4.4],brand:'Royal Lather',gm:'110',def:'Cracking, Off cutting, Tablet joints'}};
 for(const k in CFG){const c=CFG[k];$('lines').insertAdjacentHTML('beforeend',`<section class="card2"><h3>Line ${k[1]}</h3><div class="grid">
-<label class="full">Excel file (upload once)<input type="file" id="f-${k}" accept=".xlsx"><small id="s-${k}"></small></label>
+<button class="p" id="p-${k}" type="button" style="margin:0 0 6px">📂 Choose the Excel file (writes into it)</button>
+<label class="full">or upload a copy<input type="file" id="f-${k}" accept=".xlsx"><small id="s-${k}"></small></label>
 <label class="full">QDI (${c.r.join(' – ')})<input id="q-${k}" type="number" step="0.1" inputmode="decimal"></label></div>
 <button class="p" id="x-${k}">Write into Excel</button>
+<button class="p" id="c-${k}" type="button" style="background:transparent;color:var(--acc);border:1px solid var(--line)">⬇️ Download a copy instead</button>
 <div class="grid" style="margin-top:10px"><label class="full chk"><input type="checkbox" id="on-${k}" ${k=='L1'?'':'checked'}> Include in morning meeting</label>
 <label>Brand<input id="b-${k}" value="${c.brand}"></label><label>Weight (gm)<input id="g-${k}" value="${c.gm}"></label><label class="full">Batch No<input id="n-${k}" inputmode="numeric"></label><label class="full">Defects<input id="d-${k}" value="${c.def}"></label></div></section>`)}
 // storage
 const db=new Promise(r=>{const q=indexedDB.open('daily',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>r(q.result)});
 const idb=async(m,fn)=>{const d=await db;return new Promise((ok,no)=>{const t=d.transaction('f',m),q=fn(t.objectStore('f'));t.oncomplete=()=>ok(q.result);t.onerror=()=>no(t.error)})},get=k=>idb('readonly',s=>s.get(k)),put=(k,v)=>idb('readwrite',s=>s.put(v,k));
+/* ---- the file itself, not a copy of it ----
+   In the Android app window.showOpenFilePicker comes from the app's own bridge (open / read / write
+   over the storage access framework); in Chrome it is the browser's own picker. Either way the handle
+   is kept, so "Write into Excel" changes the file he chose, and the page reads it back afterwards to
+   prove the change is really in it. */
+const handles={};
+async function rememberHandle(k,h){
+  handles[k]=h;
+  try{await put(k+'h',h)}catch(e){ try{await put(k+'h',h&&h.id?{bridgeId:h.id,name:h.name||''}:null)}catch(e2){} }
+}
+async function getHandle(k){
+  if(handles[k])return handles[k];
+  let rec=null; try{rec=await get(k+'h')}catch(e){}
+  if(!rec)return null;
+  if(rec.bridgeId&&window.__shrHandleById){handles[k]=window.__shrHandleById(rec.bridgeId,rec.name);return handles[k]}
+  if(typeof rec.getFile==='function'){handles[k]=rec;return rec}
+  return null;
+}
+async function chooseFile(k){
+  if(typeof window.showOpenFilePicker!=='function'){$('f-'+k).click();return}
+  let picked;
+  try{picked=await window.showOpenFilePicker({types:[{description:'Excel workbook',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]})}
+  catch(e){if(e&&e.name==='AbortError')return;$('s-'+k).textContent='⚠ '+(e.message||e);return}
+  const h=Array.isArray(picked)?picked[0]:picked;
+  if(!h||typeof h.getFile!=='function'){$('f-'+k).click();return}
+  await rememberHandle(k,h);
+  let nm=h.name||''; try{const f=await h.getFile();nm=nm||f.name}catch(e){}
+  $('s-'+k).textContent='✓ '+nm+' — the rows go into this file';
+}
+/* read back what was saved and look for the new sheet and the QDI number in it */
+async function verifySaved(buf,sheetName,path,cellRef,want){
+  const z=await JSZip.loadAsync(buf);
+  const wbx=await z.file('xl/workbook.xml').async('string');
+  const want2=sheetName.replace(/&/g,'&amp;');
+  if(!new RegExp('name="'+want2.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'"').test(wbx))return{ok:false,why:'the sheet '+sheetName+' is not in the saved file'};
+  const sx=await z.file(path).async('string');
+  const m=new RegExp('<c r="'+cellRef+'"[^>]*?(?:/>|>([\\s\\S]*?)</c>)').exec(sx);
+  const v=m&&m[1]?/<v>([^<]*)<\/v>/.exec(m[1]):null;
+  const got=v?parseFloat(v[1]):NaN;
+  if(!isFinite(got))return{ok:false,why:'the QDI cell '+cellRef+' came back empty'};
+  if(Math.abs(got-want)>0.06)return{ok:false,why:'the saved QDI is '+got+' not '+want.toFixed(2)};
+  return{ok:true};
+}
 const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),now=new Date();$('today').value=iso(now);$('prev').value=iso(new Date(now-864e5));
 document.querySelectorAll('input:not([type=file]):not([type=date])').forEach(e=>{const key='dr-'+e.id,p=e.type=='checkbox'?'checked':'value';try{const v=localStorage.getItem(key);if(v!=null)e[p]=JSON.parse(v)}catch{}e.onchange=()=>localStorage.setItem(key,JSON.stringify(e[p]))});
 for(const k of ['L1','L2','L3','W']){get(k).then(f=>f&&($('s-'+k).textContent='✓ '+f.name));$('f-'+k).onchange=async e=>{const f=e.target.files[0];await put(k,{name:f.name,data:await f.arrayBuffer()});await put(k+'prev',null);$('s-'+k).textContent='✓ '+f.name}}
+for(const k in CFG){$('p-'+k).onclick=()=>chooseFile(k).catch(e=>alert(e.message));getHandle(k).then(h=>h&&get(k).then(f=>{if(f)$('s-'+k).textContent='✓ '+(h.name||f.name)+' — the rows go into this file'}))}
 const xml=s=>new DOMParser().parseFromString(s,'application/xml'),str=d=>new XMLSerializer().serializeToString(d),all=(d,n)=>[...d.getElementsByTagName(n)];
 const save=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()};
 const col=s=>[...s].reduce((n,c)=>n*26+c.charCodeAt()-64,0),let_=n=>n?let_((n-1)/26|0)+String.fromCharCode(65+(n-1)%26):'',split=r=>{const m=r.match(/([A-Z]+)(\d+)/);return[col(m[1]),+m[2]]};
@@ -969,10 +1015,14 @@ function solve(m,target,goal){
    if(!ok)break}}
  return{v:now(),changed}}
 
-async function excel(k){
+async function excel(k,forceDownload){
  const goal=parseFloat($('q-'+k).value),C=CFG[k];if(!goal)return alert('Enter the QDI value');
  if((goal<C.r[0]||goal>C.r[1])&&!confirm('Value is out of range. Continue?'))return;
- let file=await get(k);if(!file)return alert('Upload the Excel file');
+ const h=forceDownload?null:await getHandle(k);
+ let file=null;
+ if(h){try{const f=await h.getFile();file={name:f.name||h.name||'workbook.xlsx',data:await f.arrayBuffer()}}catch(e){file=null}}
+ if(!file)file=await get(k);
+ if(!file)return alert('Choose the Excel file first');
  const [y,mo,d]=$('today').value.split('-'),[py,pm,pd]=$('prev').value.split('-');
  let z,wb,sheets,last,name;
  for(;;){z=await JSZip.loadAsync(file.data);wb=xml(await z.file('xl/workbook.xml').async('string'));sheets=all(wb,'sheet');last=sheets.at(-1);
@@ -986,7 +1036,9 @@ async function excel(k){
  const ss=z.file('xl/sharedStrings.xml')?all(await read('xl/sharedStrings.xml'),'si').map(s=>all(s,'t').map(t=>t.textContent).join('')):[];
  const doc=await read(old),m=model(doc,ss);
  for(const r in m.cells){const t=m.raw(r);if(m.formula(r)==null&&typeof t=='string'&&/\d{1,2}[\/.]\d{1,2}[\/.]\d{4}/.test(t))m.set(r,t.replace(/\d{1,2}([\/.])\d{1,2}\1\d{4}/g,(a,s)=>[pd,pm,py].join(s)))}
- const res=solve(m,C.t,goal);if(Math.round(res.v*10)!=Math.round(goal*10)&&!confirm(`Closest value is ${res.v?.toFixed(2)}. Continue?`))return;
+ const res=solve(m,C.t,goal),rv=Number(res.v);
+ if(!isFinite(rv))throw Error('The QDI cell '+C.t+' is not a number in this file');
+ if(Math.round(rv*10)!=Math.round(goal*10)&&!confirm(`Closest value is ${rv.toFixed(2)}. Continue?`))return;
  m.reset();for(const r in m.cells)if(m.formula(r)!=null)m.set(r,m.val(r));
  all(doc,'sheetView').forEach(v=>v.setAttribute('tabSelected','0'));z.file(path,str(doc));addType(old,path);
  const relp=old.replace('worksheets/','worksheets/_rels/')+'.rels';
@@ -1000,8 +1052,21 @@ async function excel(k){
  all(wb,'definedName').filter(n=>n.getAttribute('localSheetId')==sheets.length-1).forEach(n=>{const c=n.cloneNode(true);c.setAttribute('localSheetId',sheets.length);c.textContent=c.textContent.replace(/('?)[^'!,]*(?:l|\.)[^'!,]*\1!/g,`'${name}'!`);n.parentNode.appendChild(c)});
  all(wb,'workbookView')[0]?.setAttribute('activeTab',sheets.length);all(wb,'calcPr')[0]?.setAttribute('fullCalcOnLoad','1');
  z.file('xl/workbook.xml',str(wb));z.file('xl/_rels/workbook.xml.rels',str(rels));z.file('[Content_Types].xml',str(types));
- const data=await z.generateAsync({type:'arraybuffer',compression:'DEFLATE'});await put(k+'prev',file);await put(k,{name:file.name,data});
- save(new Blob([data]),file.name);$('s-'+k).textContent=`✓ ${name} | QDI ${res.v.toFixed(2)}\nChanged cells: ${[...res.changed].join(', ')||'none'}`}
+ const data=await z.generateAsync({type:'arraybuffer',compression:'DEFLATE'});
+ const line=`${name} | QDI ${rv.toFixed(2)}`,changed=[...res.changed].join(', ')||'none';
+ let wrote=false,why='';
+ if(h){
+   try{
+     const w=await h.createWritable();await w.write(new Blob([data]));await w.close();
+     const back=await h.getFile();
+     const chk=await verifySaved(await back.arrayBuffer(),name,path,C.t,rv);
+     if(chk.ok)wrote=true;else why=chk.why;
+   }catch(e){why=e.message||String(e)}
+ }
+ await put(k+'prev',file);await put(k,{name:file.name,data});
+ if(wrote){$('s-'+k).textContent=`✓ ${line} — written into ${file.name} and checked in the saved file\nChanged cells: ${changed}`;return}
+ save(new Blob([data]),file.name);
+ $('s-'+k).textContent=`⬇️ ${line} — ${why?'the file did not keep the change ('+why+'), so':'this browser cannot write into the file, so'} the updated copy was saved: replace your file with it\nChanged cells: ${changed}`}
 
 // replace one captured span, keeping each run's formatting
 function span(p,re,value){const ts=all(p,'w:t'),m=ts.map(t=>t.textContent).join('').match(new RegExp(re.source,'d'));if(!m)return;const[a,b]=m.indices[1];let pos=0,done=false;
@@ -1017,7 +1082,7 @@ async function word(){
  const month=new Date(y,mo-1,d).toLocaleString('en',{month:'short'});
  ps.forEach(p=>{span(p,/(\d{1,2}, [A-Za-z]{3}, \d{4})/,`${+d}, ${month}, ${y}`);span(p,/(Ali Essam)/,$('qe').value);span(p,/(M\. Saleh)/,$('pe').value)});
  z.file('word/document.xml',str(doc));save(await z.generateAsync({type:'blob'}),`Quality_daily_Soap_Meeting_${d}-${mo}-${y}.docx`)}
-const run=fn=>()=>fn().catch(e=>alert(e.message));for(const k in CFG)$('x-'+k).onclick=run(()=>excel(k));$('word').onclick=run(word);
+const run=fn=>()=>fn().catch(e=>alert(e.message));for(const k in CFG){$('x-'+k).onclick=run(()=>excel(k));$('c-'+k).onclick=run(()=>excel(k,true))}$('word').onclick=run(word);
 
 const fields=()=>[...document.querySelectorAll('.dr-page input:not([type=file]):not([type=date])')];
 const saveAll=()=>{try{fields().forEach(e=>localStorage.setItem('dr-'+e.id,JSON.stringify(e.type=='checkbox'?e.checked:e.value)));return true}catch{return false}};
