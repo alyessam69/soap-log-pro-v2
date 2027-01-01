@@ -968,7 +968,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test82</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test83</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -2042,6 +2042,15 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
   function saveSettings() {
     settings.mode = defaultMode;
     try { localStorage.setItem('baglabel.settings.v4', JSON.stringify(settings)); } catch (e) { }
+  }
+  /* The first numbers, the nominal weight and the water Factor are settings, not
+     rows. Each one rides in its own bucket of the cloud document ('BSET') with
+     its own time, so a number typed on one phone reaches the other phone and
+     never touches a bag row or a reading. This only marks the change; the sync
+     does the rest. */
+  function bsetTouch(k) {
+    try { if (window.__bsetStamp) window.__bsetStamp(k); } catch (e) { }
+    try { if (window.__cloudPush) window.__cloudPush(900); } catch (e) { }
   }
   /* ---- bag rows in the cloud: every row carries its own edit time, and a
      deleted row leaves a tombstone, so two devices merge instead of overwriting ---- */
@@ -3131,17 +3140,27 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
      else — the bag tables, the shift tables, the settings and the cloud document
      are not touched, and the bag clear never touches the water */
   function clearWater() {
-    if (!confirm('Clear the water values? Every Crack water and Preparation water reading saved on this phone. The bag tables are kept.')) return;
-    var now = Date.now();
-    Object.keys(water).forEach(function (k) { waterDel[k] = now; });
-    water = {};
-    try { localStorage.removeItem(WATER_KEY); } catch (e) { }
-    saveWaterDel();
-    waterDirty = true;
-    try { if (window.__cloudPush) window.__cloudPush(400); } catch (e) { }
-    renderWater();
-    waterMsg('Water values cleared. The bag tables and the shift data are untouched.', '');
-    toast('Water values cleared');
+    if (!confirm('Clear the water values on this phone and in the cloud? Every Crack water and Preparation water reading. The bag tables are kept.')) return;
+    /* the cloud copy is cleared the same way the rows are: a delete mark on every
+       reading this phone has and every reading the cloud holds, written at once, so
+       nothing comes back on the next sync from another phone */
+    var wipe = function (remote) {
+      var now = Date.now();
+      Object.keys(water).forEach(function (k) { waterDel[k] = now; });
+      Object.keys((remote && remote.rows) || {}).forEach(function (k) { waterDel[k] = now; });
+      water = {};
+      try { localStorage.removeItem(WATER_KEY); } catch (e) { }
+      saveWaterDel();
+      waterDirty = true;
+      try { if (window.syncNow) window.syncNow({}).catch(function () { }); } catch (e) { }
+      renderWater();
+      waterMsg('Water values cleared here and in the cloud. The bag tables and the shift data are untouched.', '');
+      toast('Water values cleared');
+    };
+    try {
+      if (window.__cloudRemoteSection) { window.__cloudRemoteSection('WATER').then(wipe, function () { wipe(null); }); return; }
+    } catch (e) { }
+    wipe(null);
   }
   function waterMsg(html, kind) {
     var box = $('waterMsg');
@@ -3310,6 +3329,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if ($('wFactor') && f) $('wFactor').value = f;
     if ($('wFactor')) $('wFactor').addEventListener('input', function () {
       try { localStorage.setItem(WATER_FACTOR_KEY, String(waterFactor())); } catch (e) { }
+      bsetTouch('wfactor');
     });
     if ($('wDate')) {
       $('wDate').addEventListener('change', function () {
@@ -4715,9 +4735,9 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     $('btnAddSap').addEventListener('click', function () { addEmptyRow('sap'); });
     $('btnAddSoap').addEventListener('click', function () { addEmptyRow('soap'); });
 
-    $('startSap').addEventListener('input', function (e) { settings.startNo.sap = parseInt(e.target.value, 10) || 1; saveSettings(); });
-    $('startSoap').addEventListener('input', function (e) { settings.startNo.soap = parseInt(e.target.value, 10) || 1; saveSettings(); });
-    $('nominalIn').addEventListener('input', function (e) { settings.nominal = e.target.value; saveSettings(); renderTables(); });
+    $('startSap').addEventListener('input', function (e) { settings.startNo.sap = parseInt(e.target.value, 10) || 1; saveSettings(); bsetTouch('sapNo'); });
+    $('startSoap').addEventListener('input', function (e) { settings.startNo.soap = parseInt(e.target.value, 10) || 1; saveSettings(); bsetTouch('soapNo'); });
+    $('nominalIn').addEventListener('input', function (e) { settings.nominal = e.target.value; saveSettings(); renderTables(); bsetTouch('nominal'); });
 
     $('btnSaveAll').addEventListener('click', function () { saveAll(true); });
     $('btnClearAll').addEventListener('click', function () { clearAll(); });
@@ -4740,27 +4760,52 @@ if (typeof module !== 'undefined' && module.exports) module.exports = { bagSheet
     if (announce) toast('Saved');
   }
 
+  /* Clearing here has to clear the cloud copy too, or the next sync hands every
+     row back from another phone. So the rows are not just dropped: each one - the
+     rows on this phone and the rows the cloud holds - is marked deleted first, and
+     the document is written straight away. The delete marks stay in the cloud, so
+     a phone that still has the rows deletes them on its next sync instead of
+     pushing them up again. */
   function clearAll() {
-    if (!confirm('Clear the bag side? Photos, both bag tables and the saved state on this phone. The water values are kept.')) return;
-    items = [];
-    rows = { sap: [], soap: [] };
-    activeId = null;
-    settings.startNo = { sap: 1, soap: 1 };
-    defaultMode = null;
+    if (!confirm('Clear the bag side on this phone and in the cloud? Photos, both bag tables and the saved state. The water values are kept.')) return;
+    var wipe = function (remote) {
+      try {
+        var ids = {};
+        ['sap', 'soap'].forEach(function (m) { (rows[m] || []).forEach(function (r) { if (r && r.id) ids[r.id] = 1; }); });
+        ['sap', 'soap'].forEach(function (m) { Object.keys((remote && remote[m]) || {}).forEach(function (id) { ids[id] = 1; }); });
+        var now = Date.now();
+        Object.keys(ids).forEach(function (id) { bagDel[id] = now; });
+        saveBagDel();
+      } catch (e) { }
+      items = [];
+      rows = { sap: [], soap: [] };
+      activeId = null;
+      settings.startNo = { sap: 1, soap: 1 };
+      defaultMode = null;
+      try {
+        localStorage.removeItem('baglabel.rows.v4');
+        localStorage.removeItem('baglabel.savedAt');
+        /* the first numbers go back to 1 and that reset has to travel: the settings
+           record is rewritten with the defaults and stamped, so the other phone
+           takes the reset instead of handing the old numbers back on the next sync */
+        localStorage.setItem('baglabel.settings.v4', JSON.stringify({ startNo: { sap: 1, soap: 1 }, mode: null }));
+        if (window.__bsetStamp) { window.__bsetStamp('sapNo'); window.__bsetStamp('soapNo'); }
+      } catch (e) { }
+      $('editor').classList.add('hidden');
+      $('fieldsSec').classList.add('hidden');
+      $('queue').classList.add('hidden');
+      $('startSap').value = 1;
+      $('startSoap').value = 1;
+      if ($('saveNote')) $('saveNote').textContent = 'Cleared. Nothing stored on this phone or in the cloud.';
+      renderQueue();
+      renderTables();
+      try { if (window.syncNow) window.syncNow({}).catch(function () { }); } catch (e) { }
+      toast('All data cleared');
+    };
     try {
-      localStorage.removeItem('baglabel.rows.v4');
-      localStorage.removeItem('baglabel.settings.v4');
-      localStorage.removeItem('baglabel.savedAt');
+      if (window.__cloudRemoteSection) { window.__cloudRemoteSection('BAG').then(wipe, function () { wipe(null); }); return; }
     } catch (e) { }
-    $('editor').classList.add('hidden');
-    $('fieldsSec').classList.add('hidden');
-    $('queue').classList.add('hidden');
-    $('startSap').value = 1;
-    $('startSoap').value = 1;
-    if ($('saveNote')) $('saveNote').textContent = 'Cleared. Nothing stored on this phone.';
-    renderQueue();
-    renderTables();
-    toast('All data cleared');
+    wipe(null);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
@@ -6271,6 +6316,18 @@ function mergeCloudAndLocal(remoteDoc) {
   /* the Daily Reports boxes and the LOD boxes go up the same way */
   try { plain.b.DAILY = { v: { rows: JSON.stringify(cloudSectionLocal('daily')) }, t: { rows: Date.now() } }; } catch (e) { }
   try { plain.b.LOD = { v: { rows: JSON.stringify(cloudSectionLocal('lod')) }, t: { rows: Date.now() } }; } catch (e) { }
+  /* the bag settings and the water Factor are merged here too, not written blind:
+     a push that did not read the document first must not undo a number another
+     phone typed a minute ago */
+  try {
+    let rset = null;
+    try {
+      const raw = remoteDoc && remoteDoc.b && remoteDoc.b.BSET && remoteDoc.b.BSET.v ? remoteDoc.b.BSET.v.rows : null;
+      if (raw) rset = JSON.parse(raw);
+    } catch (e2) { rset = null; }
+    const mset = bsetMerge(rset, bsetSection());
+    plain.b.BSET = { v: { rows: JSON.stringify(mset.section) }, t: { rows: Date.now() } };
+  } catch (e) { }
   return {
     mergedPlain: plain,
     localChanged,
@@ -6444,6 +6501,140 @@ window.__cloudStamp = cloudSectionStamp;
 window.__cloudTomb = cloudSectionTomb;
 window.__cloudSection = cloudSectionLocal;
 
+/* ---------------------------------------------------------------------------
+   Bag settings in the cloud (Aly, 2027-01-01)
+   The first bag numbers, the nominal weight and the water Factor are settings a
+   phone types once. They live in the same document as everything else, one
+   bucket ('BSET') with a timestamp per setting, so a number typed on one phone
+   reaches the other and a stale copy never overwrites a newer one. A setting
+   this phone holds but has never sent is stamped now, so the numbers already on
+   the device go up on the first sync instead of being replaced by an empty
+   cloud. These are numbers only: no bag row and no reading lives here.
+   --------------------------------------------------------------------------- */
+const BSET_TS_KEY = 'soapProV2_bset_ts';
+function bsetRead() {
+  try { return JSON.parse(localStorage.getItem(BSET_TS_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function bsetWrite(t) {
+  try { localStorage.setItem(BSET_TS_KEY, JSON.stringify(t || {})); } catch (e) { }
+}
+function bsetLocalValues() {
+  const out = {};
+  try {
+    const s = JSON.parse(localStorage.getItem('baglabel.settings.v4') || '{}') || {};
+    if (s.startNo && s.startNo.sap != null) out.sapNo = String(s.startNo.sap);
+    if (s.startNo && s.startNo.soap != null) out.soapNo = String(s.startNo.soap);
+    if (s.nominal != null && String(s.nominal) !== '') out.nominal = String(s.nominal);
+  } catch (e) { }
+  try {
+    const f = localStorage.getItem('water.factor.v1');
+    if (f != null && String(f) !== '') out.wfactor = String(f);
+  } catch (e) { }
+  return out;
+}
+function bsetSection() {
+  return { f: bsetLocalValues(), t: bsetRead() };
+}
+window.__bsetStamp = function (key) {
+  if (!key) return;
+  const t = bsetRead();
+  t[key] = Date.now();
+  bsetWrite(t);
+};
+window.__bsetSection = bsetSection;
+function bsetApply(key, val) {
+  const v = (val === null || val === undefined) ? '' : String(val);
+  try {
+    if (key === 'wfactor') {
+      if (v) localStorage.setItem('water.factor.v1', v); else localStorage.removeItem('water.factor.v1');
+      const el = document.getElementById('wFactor');
+      if (el && v) el.value = v;
+      try { if (window.__bag && window.__bag.waterRefresh) window.__bag.waterRefresh(); } catch (e) { }
+      return;
+    }
+    const s = JSON.parse(localStorage.getItem('baglabel.settings.v4') || '{}') || {};
+    s.startNo = s.startNo || { sap: 1, soap: 1 };
+    if (key === 'sapNo') {
+      s.startNo.sap = parseInt(v, 10) || 1;
+      const el = document.getElementById('startSap'); if (el) el.value = s.startNo.sap;
+    } else if (key === 'soapNo') {
+      s.startNo.soap = parseInt(v, 10) || 1;
+      const el = document.getElementById('startSoap'); if (el) el.value = s.startNo.soap;
+    } else if (key === 'nominal') {
+      s.nominal = v;
+      const el = document.getElementById('nominalIn'); if (el) el.value = v;
+    }
+    localStorage.setItem('baglabel.settings.v4', JSON.stringify(s));
+    /* the bag page keeps its own copy in memory: it has to follow, or the next
+       Save would write the old number back over the one that just came down */
+    try {
+      const B = window.__bag;
+      if (B && B.settings) {
+        B.settings.startNo = B.settings.startNo || { sap: 1, soap: 1 };
+        if (key === 'sapNo') B.settings.startNo.sap = s.startNo.sap;
+        if (key === 'soapNo') B.settings.startNo.soap = s.startNo.soap;
+        if (key === 'nominal') B.settings.nominal = s.nominal;
+        if (B.bagRefresh) B.bagRefresh();
+      }
+    } catch (e) { }
+  } catch (e) { }
+}
+/* A setting this phone has never sent is not automatically the newest: a second
+   phone starts with the app's own defaults (first No 1, nominal 1000), and those
+   defaults must not overwrite the numbers the first phone typed. So:
+     - the cloud already has this setting  -> take the cloud's value;
+     - nobody has it yet                   -> this phone's value goes up;
+     - this phone sent one already         -> newest wins, as usual. */
+function bsetMerge(remote, local) {
+  const f = Object.assign({}, local.f), t = Object.assign({}, local.t);
+  const rf = (remote && remote.f) || {}, rt = (remote && remote.t) || {};
+  let changed = false, push = false;
+  const now = Date.now();
+  Object.keys(f).forEach(k => {
+    const rts = +rt[k] || 0, lts = +t[k] || 0;
+    if (lts > 0) return;
+    if (rts > 0) { f[k] = rf[k]; t[k] = rts; bsetApply(k, rf[k]); changed = true; }
+    else { t[k] = now; push = true; }
+  });
+  Object.keys(rf).forEach(k => {
+    if (Object.prototype.hasOwnProperty.call(f, k)) return;
+    const rts = +rt[k] || 0;
+    if (rts > 0) { f[k] = rf[k]; t[k] = rts; bsetApply(k, rf[k]); changed = true; }
+  });
+  Object.keys(f).forEach(k => { const rts = +rt[k] || 0; if ((+t[k] || 0) > rts) push = true; });
+  bsetWrite(t);
+  return { section: { f, t }, changed, push };
+}
+/* One section of the cloud document, as it is right now, for a Clear to delete.
+   A device that cannot reach the cloud still clears its own copy: the caller
+   falls back to what it has. */
+async function cloudRemoteSection(name) {
+  let doc = SYNC.lastDoc;
+  if (!doc) {
+    try {
+      const round = await readCloudDoc();
+      doc = round.doc;
+      SYNC.lastDoc = doc;
+    } catch (e) { doc = null; }
+  }
+  try {
+    const raw = doc && doc.b && doc.b[name] && doc.b[name].v ? doc.b[name].v.rows : null;
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+window.__cloudRemoteSection = cloudRemoteSection;
+function applyBsetToMerge(remoteDoc, merged) {
+  let remote = null;
+  try {
+    const raw = remoteDoc && remoteDoc.b && remoteDoc.b.BSET && remoteDoc.b.BSET.v ? remoteDoc.b.BSET.v.rows : null;
+    if (raw) remote = JSON.parse(raw);
+  } catch (e) { remote = null; }
+  const res = bsetMerge(remote, bsetSection());
+  merged.mergedPlain.b = merged.mergedPlain.b || {};
+  merged.mergedPlain.b.BSET = { v: { rows: JSON.stringify(res.section) }, t: { rows: Date.now() } };
+  if (res.push) merged.remoteNeedsUpdate = true;
+}
+
 function applyBagToMerge(remoteDoc, merged) {
   const B = window.__bag;
   if (!B || typeof B.bagMerge !== 'function') return;
@@ -6532,6 +6723,7 @@ async function syncNow(opts = {}) {
     try { applyBagToMerge(round.doc, merged); } catch (e) { }
     try { applyWaterToMerge(round.doc, merged); } catch (e) { }
     try { applyDailyLodToMerge(round.doc, merged); } catch (e) { }
+        try { applyBsetToMerge(round.doc, merged); } catch (e) { }
     if ((merged.remoteNeedsUpdate || opts.forcePush || round.legacyEncrypted) && !opts.pullOnly) {
       try {
         await writeCloudDoc(merged.mergedPlain, round.etag);
@@ -6549,6 +6741,7 @@ async function syncNow(opts = {}) {
         try { applyBagToMerge(round.doc, merged); } catch (e) { }
     try { applyWaterToMerge(round.doc, merged); } catch (e) { }
     try { applyDailyLodToMerge(round.doc, merged); } catch (e) { }
+        try { applyBsetToMerge(round.doc, merged); } catch (e) { }
         await writeCloudDoc(merged.mergedPlain, round.etag);
       }
     }
