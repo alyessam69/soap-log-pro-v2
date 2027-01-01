@@ -601,6 +601,7 @@ td.fa-cell {
   background: var(--bg);
   white-space: nowrap;
 }
+#fab #syncSt { flex: 1 0 100%; text-align: center; }
 #syncSt.ok { border-color: var(--ok); color: var(--ok); }
 #syncSt.busy { border-color: var(--line); color: #4b6b7a; }
 #syncSt.err { border-color: var(--danger); color: var(--danger); }
@@ -739,7 +740,7 @@ td.fa-cell {
   }
   
 }
-body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
+body { padding-bottom: calc(122px + env(safe-area-inset-bottom)); }
 #fab {
   position: fixed;
   left: 0;
@@ -919,7 +920,11 @@ label.btn {
 <div id="lines"></div>
 <section class="card2"><h3>Morning Meeting</h3><div class="grid"><label class="full">Word template (upload once)<input type="file" id="f-W" accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"><small id="s-W"></small></label>
 <label>Quality engineer<input id="qe" value="Ali Essam"></label><label>Production engineer<input id="pe" value="M. Saleh"></label></div><button class="p" id="word">Generate Word</button></section><button class="p" id="saveall">💾 Save All</button><small id="saved"></small></div>
-<div id="fab"><span id="syncSt" class="ok">Ready</span></div>
+<div id="fab">
+  <label class="chk-row"><input type="checkbox" id="auto" checked><span>Auto-save &amp; sync</span></label>
+  <button class="p" type="button" id="svsync">💾 Save &amp; Sync</button>
+  <span id="syncSt" class="ok">Ready</span>
+</div>
 <script>if(window.ShrBridge)document.write('<scr'+'ipt src="android-bridge.js"><\/scr'+'ipt>');</script><script src="vendor/jszip.min.js"></script><script>
 const $=i=>document.getElementById(i),CFG={L1:{t:'L3',r:[6.8,7.8],brand:'',gm:'110',def:''},L2:{t:'L3',r:[6.8,7.8],brand:'Savannah Classic',gm:'110',def:'Cracking, Fringe, Shavings on Tablet'},L3:{t:'J9',r:[3.8,4.4],brand:'Royal Lather',gm:'110',def:'Cracking, Off cutting, Tablet joints'}};
 for(const k in CFG){const c=CFG[k];$('lines').insertAdjacentHTML('beforeend',`<section class="card2"><h3>Line ${k[1]}</h3><div class="grid">
@@ -1140,9 +1145,11 @@ const run=fn=>()=>fn().catch(e=>alert(e.message));for(const k in CFG){$('o-'+k).
 const fields=()=>[...document.querySelectorAll('.dr-page input:not([type=file]):not([type=date])')];
 const drStamp=id=>{try{const tk='soapProV2_daily_ts',dk='soapProV2_daily_del';const t=JSON.parse(localStorage.getItem(tk)||'{}')||{};const d=JSON.parse(localStorage.getItem(dk)||'{}')||{};t[id]=Date.now();delete d[id];localStorage.setItem(tk,JSON.stringify(t));localStorage.setItem(dk,JSON.stringify(d))}catch{}};
 const saveAll=()=>{try{fields().forEach(e=>{localStorage.setItem('dr-'+e.id,JSON.stringify(e.type=='checkbox'?e.checked:e.value));drStamp('dr-'+e.id)});return true}catch{return false}};
-const cloudSoon=()=>{clearTimeout(window.__drT);window.__drT=setTimeout(()=>{try{window.__drCloudPush&&window.__drCloudPush()}catch(e){}},1200)};
+const drAuto=()=>{const a=document.getElementById('auto');return !a||a.checked};
+const cloudSoon=()=>{if(!drAuto())return;clearTimeout(window.__drT);window.__drT=setTimeout(()=>{try{window.__drCloudPush&&window.__drCloudPush()}catch(e){}},1200)};
 fields().forEach(e=>e.addEventListener('input',()=>{saveAll();cloudSoon()}));
 $('saveall').onclick=()=>{const ok=saveAll();navigator.storage?.persist?.();cloudSoon();$('saved').textContent=ok?'✓ Saved '+new Date().toLocaleTimeString('en'):'Could not save on this device'};
+$('svsync').onclick=()=>{const ok=saveAll();try{navigator.storage?.persist?.()}catch(e){}$('saved').textContent=ok?'✓ Saved '+new Date().toLocaleTimeString('en'):'Could not save on this device';try{window.__drCloudPush&&window.__drCloudPush()}catch(e){}};
 
 /* ---- cloud: the Daily Reports boxes ride in the same document as the rest ---- */
 (function(){
@@ -1240,7 +1247,7 @@ $('saveall').onclick=()=>{const ok=saveAll();navigator.storage?.persist?.();clou
   window.__drSetSync=setSync;
   window.__drCloudPull=pull; window.__drCloudPush=push;
   setTimeout(function(){ if(!syncUrl()) setSync('off','🔒 No sync code on this device'); else { setSync('busy','💾 Saved · syncing…'); pull(); } },900);
-  setInterval(function(){ if(document.visibilityState==='visible') pull(); }, 60000);
-  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') pull(); });
+  setInterval(function(){ if(document.visibilityState==='visible'&&drAuto()) pull(); }, 60000);
+  document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'&&drAuto()) pull(); });
 })();
 </script></html>
