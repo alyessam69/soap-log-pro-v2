@@ -739,6 +739,7 @@ td.fa-cell {
   }
   
 }
+body { padding-bottom: calc(78px + env(safe-area-inset-bottom)); }
 #fab {
   position: fixed;
   left: 0;
@@ -918,6 +919,7 @@ label.btn {
 <div id="lines"></div>
 <section class="card2"><h3>Morning Meeting</h3><div class="grid"><label class="full">Word template (upload once)<input type="file" id="f-W" accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"><small id="s-W"></small></label>
 <label>Quality engineer<input id="qe" value="Ali Essam"></label><label>Production engineer<input id="pe" value="M. Saleh"></label></div><button class="p" id="word">Generate Word</button></section><button class="p" id="saveall">💾 Save All</button><small id="saved"></small></div>
+<div id="fab"><span id="syncSt" class="ok">Ready</span></div>
 <script>if(window.ShrBridge)document.write('<scr'+'ipt src="android-bridge.js"><\/scr'+'ipt>');</script><script src="vendor/jszip.min.js"></script><script>
 const $=i=>document.getElementById(i),CFG={L1:{t:'L3',r:[6.8,7.8],brand:'',gm:'110',def:''},L2:{t:'L3',r:[6.8,7.8],brand:'Savannah Classic',gm:'110',def:'Cracking, Fringe, Shavings on Tablet'},L3:{t:'J9',r:[3.8,4.4],brand:'Royal Lather',gm:'110',def:'Cracking, Off cutting, Tablet joints'}};
 for(const k in CFG){const c=CFG[k];$('lines').insertAdjacentHTML('beforeend',`<section class="card2"><h3>Line ${k[1]}</h3><div class="grid">
@@ -1188,12 +1190,13 @@ $('saveall').onclick=()=>{const ok=saveAll();navigator.storage?.persist?.();clou
     }catch(e){ return false; }
   }
   async function pull(){
-    var u=syncUrl(); if(!u) return;
+    var u=syncUrl(); if(!u){ setSync('off','🔒 No sync code on this device'); return; }
     try{
       var res=await fetch(u,{cache:'no-store',headers:{'X-Firebase-ETag':'true'}});
       lastEtag=res.headers&&res.headers.get?res.headers.get('ETag'):null;
-      if(!res.ok) return;
-      var doc=docOf(await res.json()); if(!doc) return;
+      if(res.status===404){ await push(); return; }          /* nothing in the cloud yet: this phone writes first */
+      if(!res.ok){ setSync('off','💾 Saved on this device · sync paused'); return; }
+      var doc=docOf(await res.json())||{v:2,sv:2};
       var need=false;
       ['daily','lod'].forEach(function(kind){
         var key=kind==='daily'?'DAILY':'LOD';
@@ -1203,10 +1206,12 @@ $('saveall').onclick=()=>{const ok=saveAll();navigator.storage?.persist?.();clou
         if(r.push){ doc.b=doc.b||{}; doc.b[key]={v:{rows:JSON.stringify(r.section)},t:{rows:Date.now()}}; need=true; }
       });
       if(need) await pushDoc(doc);
-    }catch(e){}
+      setSync('ok');
+    }catch(e){ setSync('off','💾 Saved on this device · sync paused'); }
   }
   async function push(){
-    var u=syncUrl(); if(!u) return;
+    var u=syncUrl(); if(!u){ setSync('off','🔒 No sync code on this device'); return; }
+    setSync('busy','💾 Saved · syncing…');
     try{
       var res=await fetch(u,{cache:'no-store',headers:{'X-Firebase-ETag':'true'}});
       lastEtag=res.headers&&res.headers.get?res.headers.get('ETag'):null;
@@ -1219,10 +1224,22 @@ $('saveall').onclick=()=>{const ok=saveAll();navigator.storage?.persist?.();clou
         doc.b=doc.b||{}; doc.b[key]={v:{rows:JSON.stringify(r.section)},t:{rows:Date.now()}};
       });
       await pushDoc(doc);
-    }catch(e){}
+      setSync('ok');
+    }catch(e){ setSync('off','💾 Saved on this device · sync paused'); }
   }
+  /* the same pill, wording and colours as the rest of the app */
+  function setSync(state,msg){
+    var el=document.getElementById('syncSt');
+    if(!el) return;
+    el.className=state;
+    if(state==='ok'){ var t=new Date(); el.textContent='🟢 Synced '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'); }
+    else if(state==='busy') el.textContent=msg||'💾 Saved · syncing…';
+    else el.textContent=msg||'🔴 Sync Error';
+    el.title=msg||'';
+  }
+  window.__drSetSync=setSync;
   window.__drCloudPull=pull; window.__drCloudPush=push;
-  setTimeout(pull,900);
+  setTimeout(function(){ if(!syncUrl()) setSync('off','🔒 No sync code on this device'); else { setSync('busy','💾 Saved · syncing…'); pull(); } },900);
   setInterval(function(){ if(document.visibilityState==='visible') pull(); }, 60000);
   document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') pull(); });
 })();
