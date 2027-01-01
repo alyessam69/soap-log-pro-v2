@@ -1026,7 +1026,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test84</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test85</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -6016,15 +6016,21 @@ function queueRefresh() {
   else setTimeout(run, 16);
 }
 
+/* The water form, the LOD section and the bag page keep their own numbers: each
+   has its own store and its own sync. The shift-field store must never write into
+   them. It used to: every refresh put the value it remembered at startup back into
+   every box he was not typing in, which wiped a tolerance the moment he moved to
+   the next one and put cleared LOD numbers back on the screen. */
+function ownStateSection(el) {
+  return !!(el && el.closest && (el.closest('#waterSec') || el.closest('#lodSec') || el.closest('#bagPage')));
+}
 function refreshAllViews() {
   if (STATE.updatingDOM) return;
   STATE.updatingDOM = true;
   try {
     $$('input[id]').forEach(inp => {
       if (inp.type === 'checkbox' || inp.type === 'file') return;
-      /* the water form keeps its own state: the shift fields' store must not
-         write into it or overwrite what it shows */
-      if (inp.closest && inp.closest('#waterSec')) return;
+      if (ownStateSection(inp)) return;
       if (STATE.v[inp.id] !== undefined && document.activeElement !== inp && inp.value !== STATE.v[inp.id]) {
         inp.value = STATE.v[inp.id];
       }
@@ -6054,6 +6060,7 @@ function refreshAllViews() {
 function initDefaultState() {
   $$('input[id]').forEach(inp => {
     if (inp.type === 'checkbox' || inp.type === 'file') return;
+    if (typeof ownStateSection === 'function' && ownStateSection(inp)) return;
     if (STATE.v[inp.id] === undefined) {
       STATE.v[inp.id] = inp.value;
       STATE.ft[inp.id] = 0;
@@ -6463,7 +6470,7 @@ function cloudSectionLocal(kind) {
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
       if (!k || k.indexOf(pre) !== 0) continue;
-      if (kind === 'lod' && /^soapProV2_lod_(ts|del)$/.test(k)) continue;
+      if (kind === 'lod' && /^soapProV2_lod_(ts|del|cleared)$/.test(k)) continue;
       const v = localStorage.getItem(k);
       if (v === null) continue;
       f[k] = v;
@@ -8911,16 +8918,24 @@ async function xlWrite(s) {
       ['lodOp', 'lodO1', 'lodO2', 'lodO3'].forEach(function (o) { var e2 = $(o); if (e2) e2.__manual = false; });
       recalcOven();
     }
+    /* a tolerance is his own number for that line: it goes to the cloud on its
+       own, stamped on its own, so no other box and no other phone can move it */
+    if (/^lodT/.test(el.id)) {
+      try { if (window.__cloudStamp) window.__cloudStamp('lod', 'soapProV2_lod_' + el.id); } catch (e) { }
+      try { if (window.__cloudPush) window.__cloudPush(900); } catch (e) { }
+    }
   }
   var ALLBOX = ['lodTp', 'lodT1', 'lodT2', 'lodT3', 'lodDp', 'lodD1', 'lodD2', 'lodD3', 'lodOp', 'lodO1', 'lodO2', 'lodO3'];
+  /* A box the app rebuilt (the section can be drawn again) is filled from what he
+     typed. A box he emptied is NEVER filled again: that is what made a number he
+     deleted come back on its own a second later, and what made Clear all look like
+     it had done nothing. */
   function restore() {
-    /* whatever is in a box is remembered; a box the app rebuilt is filled again */
-    ALLBOX.forEach(function (id) { var el = $(id); if (el && el.value) { LODV[id] = el.value; LODN[id] = el; } });
     Object.keys(LODV).forEach(function (id) {
       var el = $(id);
       if (!el) return;
       if (LODV[id] === undefined || LODV[id] === '') return;
-      if (el !== LODN[id] || el.value === '') { el.value = LODV[id]; LODN[id] = el; }
+      if (el !== LODN[id]) { el.value = LODV[id]; LODN[id] = el; }
     });
   }
   ['input', 'change', 'keyup', 'blur'].forEach(function (t) {
@@ -8994,6 +9009,9 @@ async function xlWrite(s) {
     }
     AVG = out;
     AVGFILE = f.name || '';
+    /* an explicit read is him asking for the numbers: the clear mark is lifted
+       here, so the workbook fills the boxes again only when he presses the button */
+    try { localStorage.removeItem('soapProV2_lod_cleared'); } catch (e) { }
     /* the averages go into the device boxes; he can overwrite any of them */
     [['lodD1', out.l1], ['lodD2', out.l2], ['lodD3', out.l3]].forEach(function (pair) {
       var el = $(pair[0]); if (!el) return;
@@ -9451,8 +9469,9 @@ async function xlWrite(s) {
     $('lodWrite').onclick = window.__lodWrite;
     ['lodTp', 'lodT1', 'lodT2', 'lodT3', 'lodDp', 'lodD1', 'lodD2', 'lodD3', 'lodOp', 'lodO1', 'lodO2', 'lodO3'].forEach(function (id) {
       var el = $(id); if (!el) return;
+      /* each box keeps its own number. An empty tolerance box stays empty and
+         shows its 0.1 hint; it is never filled in from another box or a default */
       var saved = sRead('lod_' + id, '');
-      if ((saved === '' || saved === null) && /^lodT/.test(id)) saved = '0.1';
       if (saved !== '' && saved !== null) { el.value = saved; LODV[id] = saved; }
       /* the listeners live on the document, not on the node: the app may rebuild
          this section, and a rebuilt box must still fill the oven numbers */
@@ -9473,16 +9492,23 @@ async function xlWrite(s) {
       try { if (window.__cloudPush) window.__cloudPush(600); } catch (e) { }
     };
     if (cl) cl.onclick = function () {
-      if (!confirm('Clear the LOD numbers on this phone? The workbooks are not touched.')) return;
-      ['lodTp', 'lodT1', 'lodT2', 'lodT3', 'lodDp', 'lodD1', 'lodD2', 'lodD3', 'lodOp', 'lodO1', 'lodO2', 'lodO3'].forEach(function (id) {
-        var el = $(id); if (el) el.value = '';
-        delete LODV[id];
+      if (!confirm('Clear the LOD numbers on this phone and in the cloud? Tolerances, Moisture Device and Oven. The workbooks are not touched.')) return;
+      /* Everything in this section goes, tolerances included, and it must stay
+         gone: the numbers are dropped from the boxes, from the memory this page
+         keeps, and from the storage - each one with a delete mark for the cloud -
+         and the clear is stamped so nothing puts them back from memory, from a
+         rebuilt box or from the analysis workbook. */
+      var clearedAt = Date.now();
+      ALLBOX.forEach(function (id) {
+        var el = $(id); if (el) { el.value = ''; el.__manual = false; }
+        delete LODV[id]; delete LODN[id];
         try { sWrite('lod_' + id, ''); } catch (e) { }
         try { if (window.__cloudTomb) window.__cloudTomb('lod', 'soapProV2_lod_' + id); } catch (e) { }
       });
-      ['lodTp', 'lodT1', 'lodT2', 'lodT3'].forEach(function (id) { var el = $(id); if (el) { el.value = '0.1'; LODV[id] = '0.1'; } });
       AVG = null;
-      say('lodNote', 'Cleared.');
+      try { AVGFILE = ''; } catch (e) { }
+      try { localStorage.setItem('soapProV2_lod_cleared', String(clearedAt)); } catch (e) { }
+      say('lodNote', 'Cleared — the tolerances, the Moisture Device and the Oven numbers are gone here and in the cloud.');
       try { if (window.__cloudPush) window.__cloudPush(600); } catch (e) { }
     };
   }
@@ -9508,6 +9534,14 @@ async function xlWrite(s) {
   document.documentElement.style.setProperty('--z', (+savedZoom || 100) / 100);
 
   loadLocalState();
+  /* a build from before this fix may have put the LOD and bag boxes in the shift
+     store: drop them there, they are not shift fields */
+  try {
+    $$('input[id]').forEach(inp => {
+      if (!inp.id || !ownStateSection(inp)) return;
+      if (STATE.v[inp.id] !== undefined) { delete STATE.v[inp.id]; delete STATE.ft[inp.id]; }
+    });
+  } catch (e) { }
   bindAllEvents();
 
   applyViews();
