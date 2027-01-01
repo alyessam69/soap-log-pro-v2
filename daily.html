@@ -982,7 +982,30 @@ async function verifySaved(buf,sheetName,path,cellRef,want){
   if(Math.abs(got-want)>0.06)return{ok:false,why:'the saved QDI is '+got+' not '+want.toFixed(2)};
   return{ok:true};
 }
-const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),now=new Date();$('today').value=iso(now);$('prev').value=iso(new Date(now-864e5));
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const addDays=(isoStr,n)=>{const [a,b,c]=String(isoStr).split('-').map(Number);const dt=new Date(a,b-1,c);dt.setDate(dt.getDate()+n);return iso(dt)};
+const dmy=isoStr=>{const [a,b,c]=String(isoStr||'').split('-');return a?`${c}/${b}/${a}`:''};
+/* The report date and the production date are not typed once when the page opens:
+   a page left open overnight must still carry today's report date. The report date
+   follows the clock until he types one of his own, and the production date is
+   always the day before the report date - that is what every sheet carries. */
+let manualReportDate=false;
+function rollDates(){
+  const t=$('today'),p=$('prev'); if(!t||!p) return false;
+  const real=iso(new Date());
+  if(!manualReportDate && t.value!==real) t.value=real;
+  if(!t.value) t.value=real;
+  const want=addDays(t.value,-1);
+  const moved=p.value!==want;
+  if(moved) p.value=want;
+  return moved;
+}
+$('today').addEventListener('input',()=>{ manualReportDate=true; rollDates(); });
+$('today').addEventListener('change',()=>{ manualReportDate=true; rollDates(); });
+rollDates();
+setInterval(rollDates,60000);
+document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') rollDates(); });
+window.addEventListener('focus',rollDates);
 document.querySelectorAll('input:not([type=file]):not([type=date])').forEach(e=>{const key='dr-'+e.id,p=e.type=='checkbox'?'checked':'value';try{const v=localStorage.getItem(key);if(v!=null)e[p]=JSON.parse(v)}catch{}e.onchange=()=>localStorage.setItem(key,JSON.stringify(e[p]))});
 for(const k of ['L1','L2','L3','W']){get(k).then(f=>f&&($('s-'+k).textContent='✓ '+f.name));$('f-'+k).onchange=async e=>{const f=e.target.files[0];if(!f)return;
  const want=k=='W'?/\.docx?$/i:/\.xlsx$/i;
@@ -1047,7 +1070,16 @@ async function excel(k,pick){
   if(h){try{const f=await h.getFile();file={name:f.name||h.name||'workbook.xlsx',data:await f.arrayBuffer()}}catch(e){return out('⚠ The file is no longer connected — press "Open my Excel file" again')}}
   if(!file)file=await get(k);
   if(!file)return alert('Choose the Excel file first');
-  const [y,mo,d]=$('today').value.split('-'),[py,pm,pd]=$('prev').value.split('-');
+  /* the date the new sheet carries comes from our Daily Reports date, never from a
+     box that was filled when the page opened: report date, and the day before it as
+     the production date. If the two boxes disagree, say so instead of writing. */
+  rollDates();
+  const prodISO=addDays($('today').value,-1);
+  if($('prev').value!==prodISO){
+    if(!confirm('The production date box says '+dmy($('prev').value)+' but the report date '+dmy($('today').value)+' means '+dmy(prodISO)+'. Write '+dmy(prodISO)+' into the new sheet?')){out('Nothing was written — the report date and the production date disagree.');return}
+    $('prev').value=prodISO;
+  }
+  const [y,mo,d]=$('today').value.split('-'),[py,pm,pd]=prodISO.split('-');
   let z,wb,sheets,last,name;
   for(;;){
    step('opening the workbook');
@@ -1133,7 +1165,10 @@ async function word(){
  const f=await get('W');if(!f)return alert('Upload the Word template');const on=Object.keys(CFG).filter(k=>$('on-'+k).checked);
  if(!on.length||on.some(k=>!$('q-'+k).value||!$('n-'+k).value||!$('b-'+k).value))return alert('Fill QDI, Brand and Batch No for the selected lines');
  const z=await JSZip.loadAsync(f.data),doc=xml(await z.file('word/document.xml').async('string')),ps=all(doc,'w:p'),text=p=>all(p,'w:t').map(t=>t.textContent).join('');
- const [y,mo,d]=$('today').value.split('-'),[py,pm,pd]=$('prev').value.split('-');
+ rollDates();
+ const prodISOw=addDays($('today').value,-1);
+ if($('prev').value!==prodISOw&&!confirm('The production date box says '+dmy($('prev').value)+' but the report date '+dmy($('today').value)+' means '+dmy(prodISOw)+'. Put '+dmy(prodISOw)+' in the Word file?'))return alert('Nothing was written — the two dates disagree.');
+ const [y,mo,d]=$('today').value.split('-'),[py,pm,pd]=prodISOw.split('-');
  const block=(re,fill)=>{const old=ps.filter(p=>re.test(text(p)));if(!old.length)throw Error('The Word file layout does not match');on.forEach((k,i)=>{const p=old[Math.min(i,old.length-1)].cloneNode(true);fill(p,k);old[0].parentNode.insertBefore(p,old[0])});old.forEach(p=>p.remove())};
  block(/^\s*-.*B#/,(p,k)=>{span(p,/(\d{1,2}\/\d{1,2}\/\d{4})/,`${pd}/${pm}/${py}`);span(p,/\((\d{1,2}\/\d{1,2})\)/,`${pd}/${pm}`);span(p,/B#\s*(\d+)/,$('n-'+k).value);span(p,/^\s*-\s*(.*?gm)/,`${$('b-'+k).value} ${$('g-'+k).value} gm`)});
  block(/^\s*Line \d\s*:.*QDI/,(p,k)=>{span(p,/QDI\s*([\d.]+)/,(+$('q-'+k).value).toFixed(1));span(p,/\((.*)\)/,$('d-'+k).value);span(p,/:\s*([^:]*?)\s*:\s*QDI/,$('b-'+k).value);span(p,/Line (\d)/,k[1])});
