@@ -1026,7 +1026,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
   <div class="brand">
     <span class="bico">🧼</span>
     <span class="bname">Soap Bar Daily Log</span>
-    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test86</span>
+    <span class="badge-v2" id="buildBadge" title="Build">OCR v3.0 · test87</span>
   </div>
   <div class="tabsrow">
       <a href="#sh1" class="tab" data-pg="sh1" title="Shift A">A</a>
@@ -9492,23 +9492,28 @@ async function xlWrite(s) {
       try { if (window.__cloudPush) window.__cloudPush(600); } catch (e) { }
     };
     if (cl) cl.onclick = function () {
-      if (!confirm('Clear the LOD numbers on this phone and in the cloud? Tolerances, Moisture Device and Oven. The workbooks are not touched.')) return;
+      if (!confirm('Clear the LOD numbers on this phone and in the cloud? Moisture Device and Oven are emptied; the tolerances are kept. The workbooks are not touched.')) return;
       /* Everything in this section goes, tolerances included, and it must stay
          gone: the numbers are dropped from the boxes, from the memory this page
          keeps, and from the storage - each one with a delete mark for the cloud -
          and the clear is stamped so nothing puts them back from memory, from a
          rebuilt box or from the analysis workbook. */
+      /* the four Minus tolerance numbers are his settings for the lines: Clear all
+         keeps them, here and in the cloud. Everything else in the section goes. */
       var clearedAt = Date.now();
+      var keep = { lodTp: 1, lodT1: 1, lodT2: 1, lodT3: 1 };
       ALLBOX.forEach(function (id) {
+        if (keep[id]) return;
         var el = $(id); if (el) { el.value = ''; el.__manual = false; }
         delete LODV[id]; delete LODN[id];
         try { sWrite('lod_' + id, ''); } catch (e) { }
         try { if (window.__cloudTomb) window.__cloudTomb('lod', 'soapProV2_lod_' + id); } catch (e) { }
       });
+      try { recalcOven(); } catch (e) { }
       AVG = null;
       try { AVGFILE = ''; } catch (e) { }
       try { localStorage.setItem('soapProV2_lod_cleared', String(clearedAt)); } catch (e) { }
-      say('lodNote', 'Cleared — the tolerances, the Moisture Device and the Oven numbers are gone here and in the cloud.');
+      say('lodNote', 'Cleared — the Moisture Device and the Oven numbers are gone here and in the cloud. The tolerances are kept.');
       try { if (window.__cloudPush) window.__cloudPush(600); } catch (e) { }
     };
   }
